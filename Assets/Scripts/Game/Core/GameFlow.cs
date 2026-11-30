@@ -252,13 +252,19 @@ namespace Dokkaebi
             GameEvents.RaiseMemoryEnded(bear.itemId);
             Debug.Log($"[기억] 끝. 손상 단계 [{string.Join(", ", RepairRecord.DamagedSteps(bear.itemId))}], 재생 방식: {(memoryVideo != null ? memoryVideo.LastResult : "없음")}");
 
-            // S4 처리 요청: P01 → 도깨비 재등장 → D02 → 다시 곰 인형
+            // S4 처리 요청: P01 → 도깨비 재등장 → D02 → 인사 → D03 → 다시 곰 인형
             SetState(NightState.S4_Ask);
             if (dialogue != null) yield return dialogue.SayAndWait(data != null ? data.reactionLine : "P01");
 
             if (dokkaebi != null) yield return WithTimeout(dokkaebi.BecomeDokkaebi(b.gameObject), dokkaebi.transformTime, "도깨비 재등장");
             else b.gameObject.SetActive(false);
             if (dialogue != null) yield return dialogue.SayAndWait(data != null ? data.processLine : "D02", dokkaebiTalkAnchor);
+            // 대본 v1.2 SCENE 09: "고마워." → 인사(Bow, NPC-03) → "이제 그 아이한테 돌아가고 싶어."
+            if (data != null && !string.IsNullOrEmpty(data.processAfterBowLine))
+            {
+                if (dokkaebi != null) yield return WithTimeout(dokkaebi.Bow(), dokkaebi.bowTime + 5f, "도깨비 인사");
+                if (dialogue != null) yield return dialogue.SayAndWait(data.processAfterBowLine, dokkaebiTalkAnchor);
+            }
             if (dokkaebi != null) yield return WithTimeout(dokkaebi.BecomeItem(b.gameObject), dokkaebi.transformTime, "도깨비 변신");
             b.gameObject.SetActive(true);
 

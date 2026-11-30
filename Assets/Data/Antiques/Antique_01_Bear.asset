@@ -146,6 +146,7 @@ MonoBehaviour:
   memoryOwnerLine: 
   reactionLine: P01
   processLine: D02
+  processAfterBowLine: D03
   process: 0
   closingLine: R01
   processNote: "\uADF8 \uC544\uC774\uC5D0\uAC8C \uB3CC\uB824\uBCF4\uB0C8\uB2E4."

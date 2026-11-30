@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -31,6 +32,8 @@ namespace Dokkaebi.EditorTools
         const string DialoguePath = "Assets/Data/Dialogue/Dialogue_EP01_Bear.asset";
         const string RigPath = "Assets/Samples/XR Interaction Toolkit/3.5.1/Starter Assets/Prefabs/XR Origin (XR Rig).prefab";
         const string AntiquePath = "Assets/Data/Antiques/Antique_01_Bear.asset";
+        // 도깨비 idle·인사 Animator Controller (NPC-03). 도깨비 FBX에 Idle·Bow 클립이 있을 때만 만든다
+        const string DokkaebiControllerPath = "Assets/Data/Animators/Dokkaebi_Bear.controller";
         const string BankPath = "Assets/Audio/SoundBank_Placeholder.asset";
         const string AudioDir = "Assets/Audio/Placeholder";
         const string VideoDir = "Assets/Video/Placeholder";
@@ -991,6 +994,43 @@ namespace Dokkaebi.EditorTools
 
         // ================= 3주차: 도깨비·기억 영상·밤 전환 =================
 
+        // 도깨비 idle·인사 Animator 연결 (NPC-03, WBS 6주차 강민우 5번 / 신주연 6주차 2번 리깅·idle 클립 인계).
+        //  - 도깨비 FBX 안의 클립 중 이름에 idle·bow가 들어간 것을 찾아 Controller(Idle 기본, Bow)를 만든다
+        //  - 클립이 없으면 Controller를 비우고 정지 모델로 둔다 (WBS: 동결 전에 안 되면 정지 모델로 동결). 인사는 DokkaebiStandIn의 임시 기울이기
+        //  - Idle 클립의 Loop Time은 FBX 임포트 설정(Animation 탭)에서 켠다. 이 함수는 임포트 설정을 바꾸지 않는다
+        static Animator SetupDokkaebiAnimator(GameObject model)
+        {
+            if (model == null) return null;
+            AnimationClip idle = null, bow = null;
+            foreach (var a in AssetDatabase.LoadAllAssetsAtPath(DokkaebiFbx))
+            {
+                if (!(a is AnimationClip clip) || clip.name.StartsWith("__preview__")) continue;
+                string n = clip.name.ToLowerInvariant();
+                if (idle == null && n.Contains("idle")) idle = clip;
+                else if (bow == null && n.Contains("bow")) bow = clip;
+            }
+            var animator = model.GetComponent<Animator>();
+            if (idle == null && bow == null)
+            {
+                if (animator != null) animator.runtimeAnimatorController = null;
+                Debug.Log("[씬 만들기] 도깨비 FBX에 Idle·Bow 클립이 없음 → 정지 모델, 인사는 임시 기울이기 (NPC-03: 클립이 커밋되면 씬 다시 만들기)");
+                return animator;
+            }
+            if (animator == null) animator = model.AddComponent<Animator>();
+            EnsureFolder(Path.GetDirectoryName(DokkaebiControllerPath).Replace('\\', '/'));
+            AssetDatabase.DeleteAsset(DokkaebiControllerPath); // 클립이 바뀌어도 늘 FBX 기준으로 새로 만든다
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(DokkaebiControllerPath);
+            var sm = ctrl.layers[0].stateMachine;
+            if (idle != null) { var st = sm.AddState("Idle"); st.motion = idle; sm.defaultState = st; }
+            if (bow != null) { var st = sm.AddState("Bow"); st.motion = bow; if (idle == null) sm.defaultState = st; }
+            AssetDatabase.SaveAssets();
+            animator.runtimeAnimatorController = ctrl;
+            animator.applyRootMotion = false; // 자리·크기는 빌더가 맞춘 값을 유지
+            if (idle != null && !idle.isLooping) Debug.LogWarning($"[씬 만들기] 도깨비 Idle 클립({idle.name})이 반복되지 않음 → FBX 임포트 설정 Animation 탭에서 Loop Time을 켠다");
+            Debug.Log($"[씬 만들기] 도깨비 Animator 연결 (NPC-03): Idle {(idle != null ? idle.name : "없음")}, Bow {(bow != null ? bow.name : "없음 → 임시 기울이기")}");
+            return animator;
+        }
+
         static DokkaebiStandIn BuildDokkaebi(Transform env, AntiqueData data)
         {
             var root = new GameObject("도깨비 (임시 연출, NPC-01·02)");
@@ -1062,6 +1102,7 @@ namespace Dokkaebi.EditorTools
             voice.rolloffMode = AudioRolloffMode.Linear;
 
             var d = root.AddComponent<DokkaebiStandIn>();
+            d.animator = SetupDokkaebiAnimator(model);
             d.visual = visual;
             d.puff = puff;
             d.puffPoint = puffPoint;
@@ -1651,7 +1692,9 @@ namespace Dokkaebi.EditorTools
             ("N01", Speaker.System, "오늘도 데리러 갈게.", "BEAR_NOTE_001. 쪽지 손글씨 (대사창 없음, Note_N01.png)"),
             ("H02", Speaker.Dokkaebi, "한 땀씩… 차례대로.", "BEAR_HINT_002. 5단계(봉합) 힌트 2단계 (HNT-03)"),
             ("P01", Speaker.Protagonist, "이상하네…/처음 보는 기억인데, 어딘가 익숙해.", "PLAYER_001. 기억 끝·조명 복귀 → 도깨비 재등장"),
-            ("D02", Speaker.Dokkaebi, "……기다리던 건 그 아이였구나./고마워./이제 그 아이한테 돌아가고 싶어.", "BEAR_002. 도깨비 재등장 → 대사 끝 → 곰 인형으로 → 문턱 선반 빛 윤곽"),
+            // BEAR_002는 순번 2("고마워.")와 3 사이에 인사(Bow)가 있어 두 줄로 나눈다 (NPC-03, 6주차). 대본 ID는 하나
+            ("D02", Speaker.Dokkaebi, "……기다리던 건 그 아이였구나./고마워.", "BEAR_002 순번 1~2. 도깨비 재등장 → 대사 끝 → 인사(Bow)"),
+            ("D03", Speaker.Dokkaebi, "이제 그 아이한테 돌아가고 싶어.", "BEAR_002 순번 3. 인사 끝 → 대사 끝 → 곰 인형으로 → 반환 선반 빛 윤곽 (D144: 뒤쪽 작은 창 앞)"),
             ("R01", Speaker.System, "첫 번째 수선 기록/기다림의 기억, 반환 완료.", "BEAR_RETURN_001. 반환 완료 기록 → 곰 인형 모습 유지 → 암전"),
         };
 
@@ -1684,6 +1727,7 @@ namespace Dokkaebi.EditorTools
             bool changed = false;
             if (d.memoryOwnerLine == "M01") { d.memoryOwnerLine = ""; changed = true; }
             if (d.closingLine == "C01") { d.closingLine = "R01"; changed = true; }
+            if (string.IsNullOrEmpty(d.processAfterBowLine)) { d.processAfterBowLine = "D03"; changed = true; } // 인사 뒤 BEAR_002 순번 3 (NPC-03)
             const string clue = "2단계 쪽지 \"오늘도 데리러 갈게.\" (N01, 대본 v1.2 BEAR_NOTE_001)";
             if (d.clueNote != clue) { d.clueNote = clue; changed = true; }
             const string space = "출입문 주변 조명이 따뜻하게 밝아짐 (대본 v1.2 SCENE 10). 둘째 밤 감사 편지는 최종 빌드";

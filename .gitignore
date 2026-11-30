@@ -114,6 +114,8 @@ InitTestScene*.unity*
 *.symbols.zip
 *_BackUpThisFolder_ButDontShipItWithYourGame/
 *_BurstDebugInformation_DoNotShip/
+# 「도깨비 > Quest APK 빌드」 결과 폴더 (6주차 빌드 동결)
+/Builds/
 
 # 11/26 신주연 아트를 하위 폴더로 옮기기 전 경로. 그때 PC마다 생긴 .meta가 남아 있어도 변경 목록에 뜨지 않게 (Unity가 열리면 지움)
 /Assets/Art/Models/SM_Wooden.fbx.meta
