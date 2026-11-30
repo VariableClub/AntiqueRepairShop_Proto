@@ -9,6 +9,10 @@ namespace Dokkaebi
     //  - 고유음: 대사 글자가 뜨는 동안 물건을 닮은 소리 (곰 인형은 천이 스치는 소리). 5주차부터 DialogueDisplay가 낸다(NPC-04, 강민우).
     //    StartVoice·StopVoice는 GameFlow에서 더 부르지 않는다 (같은 소리가 두 번 겹치지 않게). 나중에 지워도 된다
     //  효과·모델·idle은 신주연 확정본(11/20, NPC-03은 11/27 Animator 연결)으로 바꾼다. 지금은 모델(없으면 기둥)을 키우고 줄인다.
+    //  - idle·인사 (NPC-03, WBS 6주차 강민우 5번 Animator 연결 / 대본 v1.2 9장 '도깨비 기본 애니메이션은 Idle, Bow 2종'):
+    //    빌더가 도깨비 FBX의 Idle·Bow 클립으로 Animator Controller를 만들어 animator에 넣는다.
+    //    클립이 없으면(11/30 리깅본에는 클립 없음) 정지 모델로 두고, 인사는 모델 전체를 앞으로 살짝 기울였다 세우는 임시 동작으로 대신한다.
+    //    대본 SCENE 09: BEAR_002 "고마워." 다음 Bow, Bow가 끝나면 마지막 줄 (GameFlow가 Bow를 부른다)
     public class DokkaebiStandIn : MonoBehaviour
     {
         [Tooltip("도깨비 모습 (도깨비 베이스 모델 또는 임시 기둥)")]
@@ -19,6 +23,16 @@ namespace Dokkaebi
         public AudioSource voice;
         public float appearTime = 1.5f;
         public float transformTime = 1.5f;
+
+        [Header("idle·인사 (NPC-03)")]
+        [Tooltip("도깨비 모델의 Animator. Controller가 없으면 정지 모델 + 임시 인사")]
+        public Animator animator;
+        public string idleState = "Idle";
+        public string bowState = "Bow";
+        [Tooltip("인사 길이 (초). Bow 클립이 있으면 클립 길이를 쓴다")]
+        public float bowTime = 1.6f;
+        [Tooltip("임시 인사(클립 없을 때)에서 앞으로 기울이는 각도 (도)")]
+        public float fallbackBowAngle = 12f;
 
         Vector3 baseScale = Vector3.one;
 
@@ -36,6 +50,7 @@ namespace Dokkaebi
             gameObject.SetActive(true);
             Sfx.Play(SfxKey.Appear, PuffAt);
             if (puff != null) puff.Play(PuffAt);
+            PlayIdle();
             yield return Scale(0f, 1f, appearTime);
             AlphaLog.EndSection();
             Debug.Log("[도깨비] 등장 (빛·연기, 임시 연출)");
@@ -64,9 +79,47 @@ namespace Dokkaebi
             yield return new WaitForSeconds(transformTime * 0.3f);
             if (item != null) item.SetActive(false);
             gameObject.SetActive(true);
+            PlayIdle();
             yield return Scale(0f, 1f, transformTime * 0.7f);
             AlphaLog.EndSection();
             Debug.Log("[도깨비] 다시 도깨비 모습으로 (임시 연출)");
+        }
+
+        bool HasController => animator != null && animator.runtimeAnimatorController != null;
+
+        bool HasState(string state) => HasController && animator.HasState(0, Animator.StringToHash(state));
+
+        // 다시 켜질 때(등장·재등장) idle부터. Controller가 없으면 아무것도 하지 않는다 (정지 모델)
+        void PlayIdle()
+        {
+            if (HasState(idleState)) animator.Play(idleState, 0, 0f);
+        }
+
+        // 인사 (대본 v1.2 SCENE 09 Bow). Bow 클립이 있으면 재생 후 idle로, 없으면 모델을 앞으로 기울였다 세운다
+        public IEnumerator Bow()
+        {
+            if (HasState(bowState))
+            {
+                animator.CrossFadeInFixedTime(bowState, 0.15f, 0);
+                yield return null; // 상태가 바뀐 다음 프레임에 길이를 읽는다
+                var next = animator.GetNextAnimatorStateInfo(0);
+                float len = next.length > 0.01f ? next.length : animator.GetCurrentAnimatorStateInfo(0).length;
+                yield return new WaitForSeconds(len > 0.01f ? len : bowTime);
+                if (HasState(idleState)) animator.CrossFadeInFixedTime(idleState, 0.25f, 0);
+                Debug.Log($"[도깨비] 인사 (Bow 클립, {len:0.0}초)");
+                yield break;
+            }
+            if (visual == null) { yield return new WaitForSeconds(bowTime); yield break; }
+            // 임시 인사: 발을 축으로 앞(플레이어 쪽, 로컬 +z)으로 기울였다가 세운다. 숙이는 데 40%, 머무는 데 20%, 세우는 데 40%
+            Quaternion r0 = visual.localRotation;
+            Quaternion r1 = r0 * Quaternion.Euler(fallbackBowAngle, 0f, 0f);
+            float down = bowTime * 0.4f, hold = bowTime * 0.2f;
+            for (float t = 0f; t < down; t += Time.deltaTime) { visual.localRotation = Quaternion.Slerp(r0, r1, Mathf.SmoothStep(0f, 1f, t / down)); yield return null; }
+            visual.localRotation = r1;
+            yield return new WaitForSeconds(hold);
+            for (float t = 0f; t < down; t += Time.deltaTime) { visual.localRotation = Quaternion.Slerp(r1, r0, Mathf.SmoothStep(0f, 1f, t / down)); yield return null; }
+            visual.localRotation = r0;
+            Debug.Log("[도깨비] 인사 (임시: Bow 클립 없음, 모델 기울이기)");
         }
 
         public void StartVoice() { if (voice != null && voice.clip != null && !voice.isPlaying) voice.Play(); }

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Dokkaebi
 {
@@ -9,7 +10,12 @@ namespace Dokkaebi
     //  - 한 번에 한 줄, 한 구절 20자 이내, 표시 시간 1초 + 글자당 0.1초 (공백 제외, 문장부호 포함 Q-096)
     //  - 도깨비 글자는 그 도깨비나 물건 옆, 주인공 글자는 작업대 위 시선 높이 (대사 시작 때 정하고 그 대사 동안 고정, Q-101)
     //  - 새 대사는 대기열 (Q-095). 대사가 떠 있어도 조작할 수 있다 (21-4)
-    //  - 서체·색은 UI 시안(11/13, 강민우) 방향으로 맞춤. 트리거로 빨리 넘기기(INP-09)·구절 나누기 정리(UI-02)는 4주차
+    //  - 서체·색은 UI 시안(11/13, 강민우) 방향으로 맞춤
+    //  - 구절 나누기·표시 시간 (UI-02, WBS 6주차 강민우 4번): '/'로 나눈 구절(대본 6장 순번)이 20자를 넘으면 따로 넘기지 않고
+    //    같은 구절 안에서 두 줄로 보여 준다 (대본의 순번은 지키고, 한 줄 20자는 지킨다)
+    //  - 빨리 넘기기 (INP-09, WBS 6주차 강민우 4번): 양손 트리거(에디터는 스페이스)를 누르면 지금 구절을 넘긴다.
+    //    잡기는 그립이라 트리거와 겹치지 않는다. 구절이 뜬 직후(skipGuard초)에는 받지 않아 한 번 눌러 두 구절이 넘어가지 않게 한다.
+    //    음성이 있으면 음성도 다음 구절 자리로 건너뛴다. 마지막 구절을 넘기면 그 대사가 끝난다
     //  - 도깨비 고유음 (NPC-04, 기획서 10장·17장): 도깨비(또는 도깨비가 변한 물건)의 글자가 떠 있는 동안 물건을 닮은 소리를
     //    화자 자리에서 반복 재생한다. 도깨비 모습일 때(D01·D02)뿐 아니라 물건 모습일 때(힌트 H01·H02, 기억 주인 M01)에도 같은 소리가 난다.
     //    소리는 GameFlow가 밤마다 골동품 데이터(AntiqueData.dokkaebiVoice)로 바꿔 넣는다 (5주차 강민우 9번)
@@ -51,6 +57,12 @@ namespace Dokkaebi
         [Tooltip("글자가 사라질 때 고유음을 줄이는 시간 (초). 뚝 끊기지 않게")]
         public float dokkaebiSoundFade = 0.2f;
 
+        [Header("빨리 넘기기 (INP-09)")]
+        [Tooltip("트리거로 구절을 넘길 수 있게 할지")]
+        public bool allowSkip = true;
+        [Tooltip("구절이 뜬 뒤 이 시간(초) 동안은 넘기기를 받지 않는다 (실수로 두 구절이 넘어가지 않게)")]
+        public float skipGuard = 0.35f;
+
         [Header("대사 음성 (실험)")]
         [Range(0f, 1f)] public float voiceVolume = 1f;
         [Tooltip("음성이 끝난 뒤 글자를 더 보여주는 시간 (초)")]
@@ -69,6 +81,8 @@ namespace Dokkaebi
         bool snapNext;
         int issued, finished;
         bool running;
+        InputAction skipAction;
+        bool skipRequested;
 
         public bool IsBusy => running || queue.Count > 0;
 
@@ -105,7 +119,19 @@ namespace Dokkaebi
             speakerSource.minDistance = 0.5f;
             speakerSource.maxDistance = 6f;
             speakerSource.rolloffMode = AudioRolloffMode.Linear;
+
+            // INP-09: 양손 트리거. 에디터 확인용 스페이스
+            skipAction = new InputAction("대사 넘기기", InputActionType.Button);
+            skipAction.AddBinding("<XRController>{LeftHand}/triggerPressed");
+            skipAction.AddBinding("<XRController>{RightHand}/triggerPressed");
+            skipAction.AddBinding("<Keyboard>/space");
         }
+
+        void OnEnable() { if (skipAction != null) { skipAction.performed += OnSkip; skipAction.Enable(); } }
+        void OnDisable() { if (skipAction != null) { skipAction.performed -= OnSkip; skipAction.Disable(); } }
+        void OnDestroy() { skipAction?.Dispose(); }
+
+        void OnSkip(InputAction.CallbackContext _) { if (allowSkip && running && label != null && label.gameObject.activeSelf) skipRequested = true; }
 
         // 대사를 대기열에 넣는다. 돌려받은 번호로 끝났는지 확인할 수 있다.
         public int Say(string id, Transform anchor = null)
@@ -152,10 +178,27 @@ namespace Dokkaebi
                 PlayVoice(clip, r.anchor, r.line.speaker);
                 StartSpeakerSound(r.anchor, r.line.speaker);
                 var times = PhraseTimes(phrases, clip);
+                float voiceAt = 0f; // 이 구절이 음성에서 시작하는 자리 (초)
                 for (int i = 0; i < phrases.Count; i++)
                 {
                     label.text = phrases[i];
-                    yield return new WaitForSeconds(times[i]);
+                    bool skipped = false;
+                    skipRequested = false;
+                    for (float t = 0f; t < times[i]; t += Time.deltaTime)
+                    {
+                        if (skipRequested && t >= skipGuard) { skipped = true; break; }
+                        skipRequested = false; // 막 뜬 구절에서 눌린 것은 버린다
+                        yield return null;
+                    }
+                    skipRequested = false;
+                    voiceAt += times[i];
+                    if (skipped)
+                    {
+                        Debug.Log($"[대사] {r.line.id} {i + 1}/{phrases.Count}구절 넘김 (INP-09)");
+                        // 음성도 다음 구절 자리로. 마지막 구절이면 아래에서 멈춘다
+                        if (clip != null && voiceSource != null && voiceSource.isPlaying && i < phrases.Count - 1 && voiceAt < clip.length)
+                            voiceSource.time = voiceAt;
+                    }
                 }
                 if (voiceSource != null) voiceSource.Stop();
                 StopSpeakerSound();
@@ -336,7 +379,15 @@ namespace Dokkaebi
                 foreach (var part in text.Split('/'))
                 {
                     var t = part.Trim();
-                    if (t.Length > 0) result.Add(t);
+                    if (t.Length == 0) continue;
+                    // 대본 순번 하나가 20자를 넘으면(예: "나는 아직 누굴 기다리고 있는 것 같아.") 한 구절 안에서 두 줄로 (UI-02)
+                    if (t.Length > maxChars && t.Contains(" "))
+                    {
+                        var lines = new List<string>();
+                        SplitEven(new List<string>(t.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries)), maxChars, lines);
+                        t = string.Join("\n", lines);
+                    }
+                    result.Add(t);
                 }
                 return result;
             }

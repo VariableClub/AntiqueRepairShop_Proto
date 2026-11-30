@@ -102,6 +102,8 @@ namespace Dokkaebi
 
         [Header("처리")]
         public string processLine = "D02";
+        [Tooltip("도깨비가 인사(Bow)한 뒤 이어지는 대사 키 (대본 v1.2 SCENE 09: BEAR_002 3번째 순번). 비우면 인사 없이 processLine만")]
+        public string processAfterBowLine = "D03";
         public ProcessKind process = ProcessKind.Return;
         [Tooltip("처리 자리에 놓은 뒤, 밤 전환 전에 나오는 마무리 대사 키 (교수님 피드백 11/24 '기억의 결말과 보관의 의미')")]
         public string closingLine = "C01";
