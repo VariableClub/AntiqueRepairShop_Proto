@@ -192,7 +192,8 @@ namespace Dokkaebi.EditorTools
             trans.label = BuildNightLabel(systems.transform);
             trans.calendar = calendar;
             trans.calendarMarks = calendarMarks;
-            trans.returnRemnants = BuildReturnRemnants(env);
+            // 반환 흔적(출입문 옆 사진·꽃, PRC-05 임시)은 만들지 않는다: 대본 v1.2 8.6에서 사진 연출 삭제 → 둘째 밤 감사 편지(최종 빌드, MVP 밖)
+            trans.returnRemnants = null;
 
             var latency = systems.AddComponent<LatencyTest>();
             latency.flashObject = BuildLatencyFlash();
@@ -619,7 +620,7 @@ namespace Dokkaebi.EditorTools
                 memoTex != null ? TexturedMat("메모 손글씨", memoTex, Vector2.one, Vector2.zero) : Mat("메모 종이", new Color(0.92f, 0.88f, 0.78f))));
             if (memoTex == null)
             {
-                var memoText = Text("메모 글씨 (임시 글자, 손글씨 텍스처 없음)", memoGo.transform, new Vector3(0f, 0f, -0.001f), "물건은 망가져 제 모습을 잃어도,\n그 안에 담긴 기억까지\n사라지는 건 아니란다.", 0.012f, new Color(0.2f, 0.15f, 0.1f));
+                var memoText = Text("메모 글씨 (임시 글자, 손글씨 텍스처 없음)", memoGo.transform, new Vector3(0f, 0f, -0.001f), "물건이 망가져도,\n기억까지 사라지는 건 아니란다.", 0.012f, new Color(0.2f, 0.15f, 0.1f));
                 // 종이(18×9cm) 안에 들어가게 글자 크기를 맞춘다
                 memoText.rectTransform.sizeDelta = new Vector2(0.165f, 0.08f);
                 memoText.fontSizeMax = memoText.fontSize;
@@ -1130,20 +1131,6 @@ namespace Dokkaebi.EditorTools
             return overlay;
         }
 
-        // 반환 뒤 다음 밤부터: 출입문 옆 사진·꽃 (PRC-05, 21-6). 비주얼은 신주연 담당으로 바꾼다
-        static GameObject BuildReturnRemnants(Transform env)
-        {
-            var root = new GameObject("반환 흔적 - 출입문 옆 사진·꽃 (PRC-05, 임시)");
-            root.transform.SetParent(env, false);
-            Prim(PrimitiveType.Cube, "작은 사진 액자", root.transform, new Vector3(-0.15f, 1.35f, 1.42f), new Vector3(0.12f, 0.16f, 0.01f), Mat("액자", new Color(0.35f, 0.25f, 0.18f)), false);
-            Prim(PrimitiveType.Quad, "사진 (아이와 곰 인형, 임시)", root.transform, new Vector3(-0.15f, 1.35f, 1.414f), new Vector3(0.09f, 0.12f, 1f), Mat("사진", new Color(0.85f, 0.75f, 0.55f)), false).transform.rotation = Quaternion.identity;
-            Prim(PrimitiveType.Cylinder, "꽃병", root.transform, new Vector3(-0.15f, 0.12f, 1.3f), new Vector3(0.08f, 0.12f, 0.08f), Mat("꽃병", new Color(0.4f, 0.55f, 0.6f)), false);
-            foreach (var p in new[] { new Vector3(-0.17f, 0.3f, 1.3f), new Vector3(-0.13f, 0.32f, 1.29f), new Vector3(-0.15f, 0.34f, 1.32f) })
-                Prim(PrimitiveType.Sphere, "꽃", root.transform, p, Vector3.one * 0.04f, Mat("꽃", new Color(0.95f, 0.75f, 0.3f)), false);
-            root.SetActive(false);
-            return root;
-        }
-
         // 에어팟 지연 확인용 빛 (SND-04)
         // 힌트 3단계 빛 점 (HNT-04): 지름 1.4cm 작은 구. 처리 자리의 물건 모양 빛 윤곽과 모양으로 구분한다 (12장)
         static GameObject BuildHintDot(Transform parent)
@@ -1296,7 +1283,7 @@ namespace Dokkaebi.EditorTools
             return bank;
         }
 
-        // 곰 인형 골동품 데이터 (SYS-04, 기획서 21-3 예). 손상 마스크 부위는 가안 (신주연 기억 연출 정의서 v0.2에서 확정)
+        // 곰 인형 골동품 데이터 (SYS-04, 기획서 21-3 예). 손상 마스크 부위는 완성본 영상(EP01_Memory_Final, 11/27)에서 11/30 측정 (UV 원점 왼쪽 아래). 신주연 기억 연출 정의서 v0.2에서 확정
         static AntiqueData EnsureAntiqueData()
         {
             var d = AssetDatabase.LoadAssetAtPath<AntiqueData>(AntiquePath);
@@ -1304,6 +1291,7 @@ namespace Dokkaebi.EditorTools
             {
                 UseEp01Video(d);
                 FillPlaceholderSounds(d);
+                ApplyScriptV12(d);
                 return d;
             }
             d = ScriptableObject.CreateInstance<AntiqueData>();
@@ -1321,16 +1309,15 @@ namespace Dokkaebi.EditorTools
                 new RepairStepData { name = "살피기", action = RepairAction.Inspect, doneCondition = "흔들기 2회 (15m/s²)", discovery = true, hintLine = "H01", force = ForceKind.None },
                 new RepairStepData { name = "꺼내기", action = RepairAction.ExtractInsert, doneCondition = "단추와 쪽지를 둘 다 배 밖 10cm", discovery = true, force = ForceKind.Pull,
                     damageShape = "찢어진 배가 더 벌어짐 (손상 A)", damageSound = SfxKey.Tear,
-                    mask = new DamageMask { enabled = true, uv = new Rect(0.46f, 0.18f, 0.18f, 0.24f), start = 8f, end = 17f, strength = 1f, note = "④~⑤ 아이 품의 곰 인형 (가안)" } },
+                    mask = new DamageMask { enabled = true, uv = new Rect(0.38f, 0.40f, 0.21f, 0.27f), start = 8f, end = 17f, strength = 1f, note = "④~⑤ 아이 품의 곰 인형 → 안아 올린 품속 곰 인형 (완성본 11/30 측정)" } },
                 new RepairStepData { name = "넣기", action = RepairAction.ExtractInsert, doneCondition = "솜 3번", force = ForceKind.Push,
                     damageShape = "솜이 뭉쳐 단추 자리가 틀어짐", damageSound = SfxKey.Thud,
-                    mask = new DamageMask { enabled = true, uv = new Rect(0.5f, 0.38f, 0.16f, 0.22f), start = 8f, end = 13f, strength = 0.8f, note = "④ 잠든 아이 얼굴 쪽 (가안)" } },
+                    mask = new DamageMask { enabled = true, uv = new Rect(0.30f, 0.60f, 0.16f, 0.22f), start = 8f, end = 13f, strength = 0.8f, note = "④ 잠든 아이 얼굴 쪽 (완성본 11/30 측정)" } },
                 new RepairStepData { name = "맞추기", action = RepairAction.Fit, doneCondition = "단추를 눈 자리에 (1.5cm, ±20°)", force = ForceKind.Push,
                     damageShape = "단추에 금 (손상 B)", damageSound = SfxKey.Crack,
-                    mask = new DamageMask { enabled = true, uv = new Rect(0.25f, 0.25f, 0.4f, 0.5f), start = 13f, end = 17f, strength = 1f, note = "⑤ 할머니가 아이를 안아 올리는 순간 (가안)" } },
+                    mask = new DamageMask { enabled = true, uv = new Rect(0.43f, 0.36f, 0.25f, 0.56f), start = 12f, end = 17f, strength = 1f, note = "⑤ 할머니가 아이를 안아 올리는 순간 (완성본 11/30 측정, 12.5초부터 들어 올림)" } },
                 new RepairStepData { name = "맞추기 (순서)", action = RepairAction.Fit, doneCondition = "바늘구멍 4개 차례로 + 실 15cm", hintLine = "H02", force = ForceKind.None },
             };
-            d.clueNote = "2단계 쪽지 \"조금 늦어도 꼭 데리러 갈게.\" (N01)";
             d.memoryLayers = new AudioClip[5];
             for (int i = 0; i < 5; i++) d.memoryLayers[i] = Load<AudioClip>($"{AudioDir}/Memory_Bear_Layer{i + 1}_Placeholder.wav");
             d.memoryLayersDamaged = new AudioClip[0];
@@ -1345,10 +1332,10 @@ namespace Dokkaebi.EditorTools
             d.reactionLine = "P01";
             d.processLine = "D02";
             d.process = ProcessKind.Return;
-            d.spaceChange = "출입문 옆 사진·꽃, 밝아진 조명";
             d.fourthNightReplacement = "잠드는 장면 → 시계를 벗어둔 장면";
             d.fourthNightTrace = "찢어진 천의 결";
             d.journalNormal = "배 속의 단추를 찾아 다시 달아 주었다.";
+            ApplyScriptV12(d);
             AssetDatabase.CreateAsset(d, AntiquePath);
             return d;
         }
@@ -1643,18 +1630,65 @@ namespace Dokkaebi.EditorTools
         static DialogueTable EnsureDialogue()
         {
             var t = AssetDatabase.LoadAssetAtPath<DialogueTable>(DialoguePath);
-            if (t != null) { AddFeedbackLines(t); return t; }
+            if (t != null) { ApplyScriptV12(t); AddFeedbackLines(t); return t; }
             t = ScriptableObject.CreateInstance<DialogueTable>();
-            // 곰 인형 파트 대본 v0 (신주연, 2026-11-05). D01·D02는 수정 초안, 11/13 v1로 교체
-            t.lines.Add(new DialogueLine { id = "D01", speaker = Speaker.Dokkaebi, text = "버려진 지 오래야. 그런데 이상하게… 기다리는 마음만은 낡질 않더라.", next = "대사 끝 → 곰 인형으로 변신" });
-            t.lines.Add(new DialogueLine { id = "H01", speaker = Speaker.Dokkaebi, text = "배 속에서 뭔가 달그락거려…", next = "힌트 2단계 (4주차)" });
-            t.lines.Add(new DialogueLine { id = "N01", speaker = Speaker.System, text = "조금 늦어도 꼭 데리러 갈게.", next = "쪽지 손글씨 (대사창 없음)" });
-            t.lines.Add(new DialogueLine { id = "H02", speaker = Speaker.Dokkaebi, text = "한 땀씩… 차례대로.", next = "힌트 2단계 (4주차)" });
-            t.lines.Add(new DialogueLine { id = "P01", speaker = Speaker.Protagonist, text = "누군가를 기다린다는 게 이런 느낌이었나?", next = "기억 종료 뒤" });
-            t.lines.Add(new DialogueLine { id = "D02", speaker = Speaker.Dokkaebi, text = "……그 아이였구나. 할머니가 오실 때까지 나를 꼭 안고 있던 아이. 그 작은 품이 아직도 기억나. 나, 다시 그 아이에게 돌아가고 싶어.", next = "대사 끝 → 곰 인형으로 돌아감 → 반환 윤곽" });
+            ApplyScriptV12(t);
             AddFeedbackLines(t);
             AssetDatabase.CreateAsset(t, DialoguePath);
             return t;
+        }
+
+        // 곰 인형 대본 v1.2 (신주연 「EP.01 곰 인형 대본 v1.2(최종)」 2026-11-26, Drive 「기억 연출 정의서 및 대본」) — UI-03 (WBS 5주차 강민우 8번)
+        //  - 대본이 기준이고 대사 표는 옮겨 적는다 (Q-094). 씬을 만들 때마다 이 문장으로 맞춘다
+        //  - '/'는 대본 6장 '대사 순차 출력 명세'의 순번 경계 (BEAR_001 2개, PLAYER_001 2개, BEAR_002 3개, 반환 기록 2개)
+        //  - 내부 ID(D01 …)는 골동품 데이터·TTS 연결이 쓰므로 그대로 두고, 대본 ID는 next 칸 앞에 적는다
+        //  - 문장이 바뀐 줄에 붙어 있던 TTS 음성(옛 문장)은 뗀다. 새 문장 음성은 tools/tts로 다시 만든다
+        //  - 대본 v1.2 MVP 대상 8개 ID 중 PRO_NOTE_001(할머니 메모)·BEAR_NOTE_001(쪽지)은 손글씨 텍스처(UI-04)라 N01만 기록용으로 둔다
+        static readonly (string id, Speaker sp, string text, string next)[] ScriptV12 =
+        {
+            ("D01", Speaker.Dokkaebi, "버려진 지 꽤 됐는데도…/나는 아직 누굴 기다리고 있는 것 같아.", "BEAR_001. 도깨비 등장 끝 → 대사 끝 → 곰 인형으로 변신"),
+            ("H01", Speaker.Dokkaebi, "배 속에서 뭔가 달그락거려…", "BEAR_HINT_001. 1단계(살피기) 힌트 2단계 (HNT-03)"),
+            ("N01", Speaker.System, "오늘도 데리러 갈게.", "BEAR_NOTE_001. 쪽지 손글씨 (대사창 없음, Note_N01.png)"),
+            ("H02", Speaker.Dokkaebi, "한 땀씩… 차례대로.", "BEAR_HINT_002. 5단계(봉합) 힌트 2단계 (HNT-03)"),
+            ("P01", Speaker.Protagonist, "이상하네…/처음 보는 기억인데, 어딘가 익숙해.", "PLAYER_001. 기억 끝·조명 복귀 → 도깨비 재등장"),
+            ("D02", Speaker.Dokkaebi, "……기다리던 건 그 아이였구나./고마워./이제 그 아이한테 돌아가고 싶어.", "BEAR_002. 도깨비 재등장 → 대사 끝 → 곰 인형으로 → 문턱 선반 빛 윤곽"),
+            ("R01", Speaker.System, "첫 번째 수선 기록/기다림의 기억, 반환 완료.", "BEAR_RETURN_001. 반환 완료 기록 → 곰 인형 모습 유지 → 암전"),
+        };
+
+        static void ApplyScriptV12(DialogueTable t)
+        {
+            bool changed = false;
+            foreach (var (id, sp, text, next) in ScriptV12)
+            {
+                var line = t.Find(id);
+                if (line == null) { t.lines.Add(new DialogueLine { id = id, speaker = sp, text = text, next = next }); changed = true; continue; }
+                if (line.text != text)
+                {
+                    if (line.voice != null) Debug.Log($"[씬 만들기] {id}: 문장이 대본 v1.2로 바뀌어 옛 TTS 음성({line.voice.name})을 뗌. tools/tts로 다시 만들어 연결");
+                    line.text = text;
+                    line.voice = null;
+                    changed = true;
+                }
+                if (line.speaker != sp || line.next != next) { line.speaker = sp; line.next = next; changed = true; }
+            }
+            if (changed) { EditorUtility.SetDirty(t); Debug.Log("[씬 만들기] 대사 표를 곰 인형 대본 v1.2로 맞춤 (UI-03)"); }
+        }
+
+        // 대본 v1.2에 맞춘 곰 인형 데이터의 대사 키.
+        //  - 기억 주인 대사(M01, 11/25 가안)는 대본 v1.2에 없다 → 비운다. 누구의 기억인지는 BEAR_002('기다리던 건 그 아이였구나')가 전한다.
+        //    다시 쓰려면 Antique_01_Bear.asset의 Memory Owner Line에 M01을 넣는다 (대사 표에는 남겨 둠)
+        //  - 반환 뒤 마무리 대사(C01, 11/24 가안) 대신 대본 SCENE 10의 반환 완료 기록(R01 = BEAR_RETURN_001)을 띄운다
+        //  - 둘째 밤 사진 연출은 대본 8.6에서 감사 편지로 바뀜 (감사 편지는 최종 빌드, MVP 밖)
+        static void ApplyScriptV12(AntiqueData d)
+        {
+            bool changed = false;
+            if (d.memoryOwnerLine == "M01") { d.memoryOwnerLine = ""; changed = true; }
+            if (d.closingLine == "C01") { d.closingLine = "R01"; changed = true; }
+            const string clue = "2단계 쪽지 \"오늘도 데리러 갈게.\" (N01, 대본 v1.2 BEAR_NOTE_001)";
+            if (d.clueNote != clue) { d.clueNote = clue; changed = true; }
+            const string space = "출입문 주변 조명이 따뜻하게 밝아짐 (대본 v1.2 SCENE 10). 둘째 밤 감사 편지는 최종 빌드";
+            if (d.spaceChange != space) { d.spaceChange = space; changed = true; }
+            if (changed) { EditorUtility.SetDirty(d); Debug.Log("[씬 만들기] 곰 인형 데이터 대사 키를 대본 v1.2로 맞춤 (M01 끔, 마무리 = R01 반환 기록)"); }
         }
 
         // 교수님 피드백(11/24)으로 추가한 대사. ★가안: 신주연 대본 v1에서 문장 확정. 이미 있는 줄은 덮어쓰지 않는다

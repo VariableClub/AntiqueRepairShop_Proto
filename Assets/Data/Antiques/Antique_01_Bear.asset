@@ -55,14 +55,14 @@ MonoBehaviour:
       enabled: 1
       uv:
         serializedVersion: 2
-        x: 0.46
-        y: 0.18
-        width: 0.18
-        height: 0.24
+        x: 0.38
+        y: 0.4
+        width: 0.21
+        height: 0.27
       start: 8
       end: 17
       strength: 1
-      note: "\u2463~\u2464 \uC544\uC774 \uD488\uC758 \uACF0 \uC778\uD615 (\uAC00\uC548)"
+      note: "\u2463~\u2464 \uC544\uC774 \uD488\uC758 \uACF0 \uC778\uD615 \u2192 \uC548\uC544 \uC62C\uB9B0 \uD488\uC18D \uACF0 \uC778\uD615 (\uC644\uC131\uBCF8 11/30 \uCE21\uC815)"
   - name: "\uB123\uAE30"
     action: 1
     doneCondition: "\uC19C 3\uBC88"
@@ -75,14 +75,14 @@ MonoBehaviour:
       enabled: 1
       uv:
         serializedVersion: 2
-        x: 0.5
-        y: 0.38
+        x: 0.3
+        y: 0.6
         width: 0.16
         height: 0.22
       start: 8
       end: 13
       strength: 0.8
-      note: "\u2463 \uC7A0\uB4E0 \uC544\uC774 \uC5BC\uAD74 \uCABD (\uAC00\uC548)"
+      note: "\u2463 \uC7A0\uB4E0 \uC544\uC774 \uC5BC\uAD74 \uCABD (\uC644\uC131\uBCF8 11/30 \uCE21\uC815)"
   - name: "\uB9DE\uCD94\uAE30"
     action: 2
     doneCondition: "\uB2E8\uCD94\uB97C \uB208 \uC790\uB9AC\uC5D0 (1.5cm, \xB120\xB0)"
@@ -95,14 +95,14 @@ MonoBehaviour:
       enabled: 1
       uv:
         serializedVersion: 2
-        x: 0.25
-        y: 0.25
-        width: 0.4
-        height: 0.5
-      start: 13
+        x: 0.43
+        y: 0.36
+        width: 0.25
+        height: 0.56
+      start: 12
       end: 17
       strength: 1
-      note: "\u2464 \uD560\uBA38\uB2C8\uAC00 \uC544\uC774\uB97C \uC548\uC544 \uC62C\uB9AC\uB294 \uC21C\uAC04 (\uAC00\uC548)"
+      note: "\u2464 \uD560\uBA38\uB2C8\uAC00 \uC544\uC774\uB97C \uC548\uC544 \uC62C\uB9AC\uB294 \uC21C\uAC04 (\uC644\uC131\uBCF8 11/30 \uCE21\uC815, 12.5\uCD08\uBD80\uD130 \uB4E4\uC5B4 \uC62C\uB9BC)"
   - name: "\uB9DE\uCD94\uAE30 (\uC21C\uC11C)"
     action: 2
     doneCondition: "\uBC14\uB298\uAD6C\uBA4D 4\uAC1C \uCC28\uB840\uB85C + \uC2E4 15cm"
@@ -123,7 +123,7 @@ MonoBehaviour:
       end: 20
       strength: 1
       note: 
-  clueNote: "2\uB2E8\uACC4 \uCABD\uC9C0 \"\uC870\uAE08 \uB2A6\uC5B4\uB3C4 \uAF2D \uB370\uB9AC\uB7EC \uAC08\uAC8C.\" (N01)"
+  clueNote: "2\uB2E8\uACC4 \uCABD\uC9C0 \"\uC624\uB298\uB3C4 \uB370\uB9AC\uB7EC \uAC08\uAC8C.\" (N01, \uB300\uBCF8 v1.2 BEAR_NOTE_001)"
   memoryLayers:
   - {fileID: 8300000, guid: c54d96c5b169aa64b9ad34878ea53fbe, type: 3}
   - {fileID: 8300000, guid: 61e806ac26fbec74bb6c55ba02fcf2fe, type: 3}
@@ -143,13 +143,13 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 7be2149b8fe640fba9420fc9e16c5336, type: 3}
   - {fileID: 2800000, guid: 14449b0c0a6e4762accc69805fbb229e, type: 3}
   emotionColor: {r: 1, g: 0.68, b: 0.28, a: 1}
-  memoryOwnerLine: M01
+  memoryOwnerLine: 
   reactionLine: P01
   processLine: D02
   process: 0
-  closingLine: C01
+  closingLine: R01
   processNote: "\uADF8 \uC544\uC774\uC5D0\uAC8C \uB3CC\uB824\uBCF4\uB0C8\uB2E4."
-  spaceChange: "\uCD9C\uC785\uBB38 \uC606 \uC0AC\uC9C4\xB7\uAF43, \uBC1D\uC544\uC9C4 \uC870\uBA85"
+  spaceChange: "\uCD9C\uC785\uBB38 \uC8FC\uBCC0 \uC870\uBA85\uC774 \uB530\uB73B\uD558\uAC8C \uBC1D\uC544\uC9D0 (\uB300\uBCF8 v1.2 SCENE 10). \uB458\uC9F8 \uBC24 \uAC10\uC0AC \uD3B8\uC9C0\uB294 \uCD5C\uC885 \uBE4C\uB4DC"
   fourthNightReplacement: "\uC7A0\uB4DC\uB294 \uC7A5\uBA74 \u2192 \uC2DC\uACC4\uB97C \uBC97\uC5B4\uB454 \uC7A5\uBA74"
   fourthNightTrace: "\uCC22\uC5B4\uC9C4 \uCC9C\uC758 \uACB0"
   journalNormal: "\uBC30 \uC18D\uC758 \uB2E8\uCD94\uB97C \uCC3E\uC544 \uB2E4\uC2DC \uB2EC\uC544 \uC8FC\uC5C8\uB2E4."
