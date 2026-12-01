@@ -1,9 +1,19 @@
 fileFormatVersion: 2
-guid: 8292db222130416f91bdb7a7c308bb8b
+guid: 30c6a7d26cd909a4194aa23c6b2ee754
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Bear_Repaired
+    second: {fileID: 2100000, guid: fa5b39cde5ecff3469fc367064aaee3e, type: 2}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: T_Bear_Repaired
+    second: {fileID: 2800000, guid: 55dd215c62a0f634ea3c3cc776a12655, type: 3}
   materials:
     materialImportMode: 2
     materialName: 0

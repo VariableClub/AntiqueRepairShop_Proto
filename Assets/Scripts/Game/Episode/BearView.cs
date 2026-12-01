@@ -24,6 +24,7 @@ namespace Dokkaebi
         [Tooltip("들썩일 때 커지는 비율. 회색 박스 배 천은 0.25, 모델 몸 전체를 들썩이면 작게")]
         public float pulseAmount = 0.25f;
         public GameObject[] threads;      // 실 4개
+        public GameObject[] needleHoles;  // 바늘구멍 4개
         public GameObject seamClosed;     // 완성 봉합선
 
         [Header("모델 (신주연, 비우면 회색 박스)")]
@@ -174,16 +175,31 @@ namespace Dokkaebi
                     SetState("S3 눈 채움");
                     break;
                 case 5:
+                    SetThreads(0);
+
+                    // 수선 완료 후 바늘구멍 숨기기
+                    if (needleHoles != null)
+                    {
+                        foreach (var hole in needleHoles)
+                        {
+                            if (hole != null)
+                                hole.SetActive(false);
+                        }
+                    }
+
                     if (tearSmall != null) tearSmall.SetActive(false);
                     if (tearLarge != null && !RepairRecord.IsStepDamaged(itemId, 2)) tearLarge.SetActive(false);
                     if (seamClosed != null) seamClosed.SetActive(true);
+
                     if (modelAfter != null)
                     {
-                        // 수선 후 모델은 배가 닫혀 있다. 배 속 솜은 감추고, 손상 A(더 벌어진 자국)는 남긴다
+                        // 수선 후 모델은 배가 닫혀 있다.
+                        // 배 속 솜은 감추고, 손상 A는 남긴다.
                         if (modelBefore != null) modelBefore.SetActive(false);
                         modelAfter.SetActive(true);
                         if (bellyFill != null) bellyFill.gameObject.SetActive(false);
                     }
+
                     SetState("S5 완성");
                     break;
             }

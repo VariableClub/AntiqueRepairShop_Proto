@@ -1,9 +1,29 @@
 fileFormatVersion: 2
-guid: 494ea762412b4cdb819e3be7c842c6c1
+guid: 1b8f26bc37c27cb4caace2ff80741a6b
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Hanji
+    second: {fileID: 2100000, guid: 4caf9cd01eadae443a60e0f4851da255, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Lamp_Wood
+    second: {fileID: 2100000, guid: 2af39c48d41d16d449aaddd36621536c, type: 2}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: T_Hanji
+    second: {fileID: 2800000, guid: 1594f894886378d42855519d4646c18c, type: 3}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: T_WorkLamp_Wood_2K
+    second: {fileID: 2800000, guid: 8137f597ab297d14caf2d046b0c62f7b, type: 3}
   materials:
     materialImportMode: 2
     materialName: 0

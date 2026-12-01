@@ -15,6 +15,8 @@ namespace Dokkaebi
         public Light lamp;
         public Color lampBaseColor = new Color(1f, 0.82f, 0.6f);
         public float lampBaseIntensity = 2.5f;
+        [Range(0f, 1f)]
+        public float lampMemoryIntensity = 0.2f;
         [Tooltip("스탠드 갓 (켜지면 빛나는 재질)")]
         public Renderer lampShade;
 
@@ -95,7 +97,7 @@ namespace Dokkaebi
         {
             InMemory = true;
             Stop();
-            running = StartCoroutine(To(emotion, 1f, 0f, time));
+            running = StartCoroutine(To(emotion, lampMemoryIntensity, 0f, time));
             Debug.Log($"[조명] 기억 시작: 스탠드 외 소등, 스탠드 → 감정 색 #{ColorUtility.ToHtmlStringRGB(emotion)} ({time}초)");
         }
 

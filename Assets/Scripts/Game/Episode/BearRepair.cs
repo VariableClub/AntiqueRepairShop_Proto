@@ -227,6 +227,9 @@ namespace Dokkaebi
         public void Complete(int step)
         {
             if (step != CurrentStep) return;
+            // 솜 채움 완료 후 접힌 쪽지 숨기기
+            if (step == 3 && notePull != null)
+                notePull.gameObject.SetActive(false);
             Debug.Log($"[단계 완료] {itemId}: {step}단계{(RepairRecord.IsStepDamaged(itemId, step) ? " (손상된 단계 → 기억 소리는 갈라진 소리로)" : "")}");
             if (view != null) view.OnStepCompleted(step);
             FlashDone(step);

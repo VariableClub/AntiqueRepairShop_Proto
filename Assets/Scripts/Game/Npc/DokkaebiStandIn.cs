@@ -98,15 +98,27 @@ namespace Dokkaebi
         // 인사 (대본 v1.2 SCENE 09 Bow). Bow 클립이 있으면 재생 후 idle로, 없으면 모델을 앞으로 기울였다 세운다
         public IEnumerator Bow()
         {
-            if (HasState(bowState))
+            Debug.Log($"[Bow 확인] Animator: {animator != null}");
+            if (animator != null)
             {
-                animator.CrossFadeInFixedTime(bowState, 0.15f, 0);
-                yield return null; // 상태가 바뀐 다음 프레임에 길이를 읽는다
-                var next = animator.GetNextAnimatorStateInfo(0);
-                float len = next.length > 0.01f ? next.length : animator.GetCurrentAnimatorStateInfo(0).length;
-                yield return new WaitForSeconds(len > 0.01f ? len : bowTime);
-                if (HasState(idleState)) animator.CrossFadeInFixedTime(idleState, 0.25f, 0);
-                Debug.Log($"[도깨비] 인사 (Bow 클립, {len:0.0}초)");
+                Debug.Log($"[Bow 확인] Controller: {animator.runtimeAnimatorController != null}");
+                Debug.Log($"[Bow 확인] Bow State: {bowState}");
+                Debug.Log($"[Bow 확인] Animator 초기화: {animator.isInitialized}");
+                Debug.Log($"[Bow 확인] Bow 상태 존재: {animator.HasState(0, Animator.StringToHash("Bow"))}");
+                Debug.Log($"[Bow 확인] 전체 경로 상태 존재: {animator.HasState(0, Animator.StringToHash("Base Layer.Bow"))}");
+                Debug.Log($"[Bow 확인] 연결된 오브젝트: {animator.gameObject.name}");
+                Debug.Log($"[Bow 확인] 연결된 Controller: {animator.runtimeAnimatorController?.name}");
+
+            }
+
+            if (HasController && animator.isInitialized)
+            {
+                animator.ResetTrigger("BowTrigger");
+                animator.SetTrigger("BowTrigger");
+
+                yield return new WaitForSeconds(bowTime);
+
+                Debug.Log("[도깨비] BowTrigger 실행");
                 yield break;
             }
             if (visual == null) { yield return new WaitForSeconds(bowTime); yield break; }
