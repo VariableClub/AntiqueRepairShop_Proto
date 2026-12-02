@@ -73,11 +73,11 @@ namespace Dokkaebi
         [Tooltip("찾지 못하면 실행 때 Spot Light를 만들지")]
         public bool createPoolLightIfMissing = true;
         [Tooltip("빛 웅덩이 세기")]
-        public float poolIntensity = 1.5f;
+        public float poolIntensity = 2f;
         [Tooltip("스포트 각도 (도)")]
-        [Range(10f, 60f)] public float poolSpotAngle = 28f;
+        [Range(10f, 80f)] public float poolSpotAngle = 50f; // 12/2 실행 확인: 28°는 점처럼 보여 부위 주변까지 비추게 넓힘
         [Tooltip("안쪽 각도 비율 (작을수록 가장자리가 부드럽다)")]
-        [Range(0f, 1f)] public float poolInnerRatio = 0.35f;
+        [Range(0f, 1f)] public float poolInnerRatio = 0.2f;
         [Tooltip("스포트 도달 거리 (m)")]
         public float poolRange = 2.5f;
         [Tooltip("스탠드 기본색을 따를지 (LightingDirector.lampBaseColor를 읽기만 한다). 끄면 poolColor")]
@@ -105,6 +105,8 @@ namespace Dokkaebi
         [Range(0f, 1f)] public float autoRattleVolume = 0.6f;
 
         [Header("빛 점")]
+        [Tooltip("빛 점을 정답 위치에서 보는 사람(카메라) 쪽으로 이만큼(m) 띄운다. 정답 위치가 인형 몸 표면이라 모델에 묻히지 않게 (12/2)")]
+        public float dotTowardViewer = 0.03f;
         [Tooltip("깜박임 한 번의 길이 (초)")]
         public float blinkPeriod = 0.7f;
         [Tooltip("켜져 있는 비율 (0~1)")]
@@ -258,9 +260,10 @@ namespace Dokkaebi
             int step = repair.CurrentStep;
             bool said = Level >= 2 && dialogue != null && !dialogue.IsBusy && SayHint(step);
             if (said) nextLine = Elapsed + lineRepeat;            // 곧바로 또 나오지 않게
+            else if (Level >= 2) { ShowLevel2Cue(step); nextAutoRattle = Elapsed + autoRattleInterval.x; } // 대사 없는 단계는 2단계 신호(달그락·부위 빛)
             else { ShowLevel1(step); nextNudge = Elapsed + level1Repeat; }
             // Level·Elapsed는 그대로 (잡기·틀린 조작으로 단계를 되돌리거나 앞당기지 않는다, 12장)
-            Debug.Log($"[힌트] {ItemId}: {why} → 힌트 {Level}단계 다시 ({(said ? "대사" : "1단계 연출")})");
+            Debug.Log($"[힌트] {ItemId}: {why} → 힌트 {Level}단계 다시 ({(said ? "대사" : Level >= 2 ? "2단계 신호" : "1단계 연출")})");
         }
 
         // ---- 타이머 켜고 끄기 (21-5: S2 켬 / S3 멈춤 / 그 외 끔) ----
@@ -341,12 +344,20 @@ namespace Dokkaebi
                 SayHint(step);
                 nextLine = Elapsed + lineRepeat;
             }
-            // 힌트 2단계: 단추가 배 안에 있으면 6~8초마다 자동 달그락 (단추를 꺼내면 ButtonInside가 false라 멈춘다)
-            if (Level >= 2 && Elapsed >= nextAutoRattle && repair.ButtonInside)
+            // 힌트 2단계 (12/2: 모든 단계에서 보이게): 6~8초마다
+            //  단추가 배 안에 있으면(1·2단계) 자동 달그락 + 배 틈 빛, 단추를 꺼낸 뒤에는 그 단계 수선 부위가 희미하게 빛난다.
+            //  대사(H01·H02)가 있는 단계는 대사도 함께 (위 lineRepeat)
+            if (Level >= 2 && Elapsed >= nextAutoRattle)
             {
-                repair.HintRattle(autoRattleShake, autoRattleVolume);
+                ShowLevel2Cue(step);
                 nextAutoRattle = Elapsed + Random.Range(autoRattleInterval.x, Mathf.Max(autoRattleInterval.x, autoRattleInterval.y));
             }
+        }
+
+        void ShowLevel2Cue(int step)
+        {
+            if (repair.ButtonInside && (step == 1 || step == 2)) repair.HintRattle(autoRattleShake, autoRattleVolume);
+            else repair.HintGlow(step);
         }
 
         bool IsDiscovery(int step)
@@ -384,6 +395,7 @@ namespace Dokkaebi
                 return;
             }
             var target = LampTargetFor(step);
+            if (target == null) target = TargetFor(step); // 12/2: 대상 칸이 빈 단계(솜 넣기·단추 맞추기)도 1단계가 보이게 정답 위치를 비춘다
             if (target == null)
             {
                 Debug.Log($"[힌트] {ItemId}: {step}단계({StuckPoint(step)}) 1단계 스탠드 대상이 비어 있음{(twitchWhenNoLampTarget ? " → 인형 움찔로 대신" : "")}");
@@ -516,7 +528,7 @@ namespace Dokkaebi
         void ShowDot(Transform target)
         {
             if (lightDot == null || target == null) return;
-            lightDot.transform.position = target.position;
+            lightDot.transform.position = DotPosition(target);
             lightDot.SetActive(true);
         }
 
@@ -530,11 +542,20 @@ namespace Dokkaebi
         }
 
         // 빛 점은 정답 위치를 따라가며 깜박인다 (물건을 들고 돌려도 그 자리에)
+        // 정답 위치에서 카메라 쪽으로 dotTowardViewer만큼 (모델 표면에 묻히지 않게)
+        Vector3 DotPosition(Transform target)
+        {
+            var cam = Camera.main;
+            if (cam == null || dotTowardViewer <= 0f) return target.position;
+            Vector3 d = cam.transform.position - target.position;
+            return d.sqrMagnitude > 1e-6f ? target.position + d.normalized * dotTowardViewer : target.position;
+        }
+
         void LateUpdate()
         {
             if (lightDot == null || !lightDot.activeSelf || repair == null) return;
             var target = TargetFor(repair.CurrentStep);
-            if (target != null) lightDot.transform.position = target.position;
+            if (target != null) lightDot.transform.position = DotPosition(target);
             float phase = Mathf.Repeat(Time.time, blinkPeriod) / blinkPeriod;
             bool on = phase < blinkOn;
             if (dotRenderer != null) dotRenderer.enabled = on;

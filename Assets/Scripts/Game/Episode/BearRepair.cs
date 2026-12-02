@@ -53,11 +53,12 @@ namespace Dokkaebi
         [Tooltip("임계값일 때 / 가장 셀 때 음높이 배율")]
         public Vector2 rattlePitch = new Vector2(0.95f, 1.1f);
 
-        [Header("배 틈 희미한 빛 (12/2 힌트 2단계 자동 달그락)")]
-        [Range(0f, 1f)] public float hintGlowAlpha = 0.15f;
+        [Header("수선 부위 희미한 빛 (12/2 힌트 2단계: 달그락의 배 틈 빛, 그 밖의 단계는 그 단계 수선 부위)")]
+        [Range(0f, 1f)] public float hintGlowAlpha = 0.25f;
         public float hintGlowTime = 1.2f;
 
         float lastRattle = -999f, hintGlowUntil = -1f;
+        Transform hintGlowAt;
 
         // 단추가 아직 배 안에 있는지 (달그락이 나는 동안)
         public bool ButtonInside => buttonPull != null && !buttonPull.Extracted;
@@ -132,11 +133,11 @@ namespace Dokkaebi
                 alpha = Mathf.Sin(t * Mathf.PI) * Mathf.Min(1f, spotMaxAlpha * 2.2f);
                 grow = 1f + 0.8f * t;
             }
-            else if (Time.time < hintGlowUntil && belly != null)
+            else if (Time.time < hintGlowUntil && hintGlowAt != null)
             {
-                // 힌트 2단계 자동 달그락: 배 틈이 희미하게 한 번 빛난다
+                // 힌트 2단계: 수선 부위(달그락이면 배 틈)가 희미하게 한 번 빛난다
                 float t = 1f - (hintGlowUntil - Time.time) / hintGlowTime;
-                at = belly.transform;
+                at = hintGlowAt;
                 alpha = Mathf.Sin(t * Mathf.PI) * hintGlowAlpha;
             }
             else if (CurrentStep >= 1 && CurrentStep <= 5)
@@ -239,7 +240,16 @@ namespace Dokkaebi
             if (bear.IsHeld) Haptics.Play(bear.Hand, Haptics.Rattle);
             lastRattle = Time.time;
             Sfx.Play(SfxKey.Rattle, bear.transform.position, volume);
+            hintGlowAt = belly != null ? belly.transform : bear.transform;
             hintGlowUntil = Time.time + hintGlowTime;
+        }
+
+        // 힌트 2단계 (12/2): 그 단계 수선 부위(1~3·5단계 찢어진 배, 4단계 빈 눈 자리)가 희미하게 한 번 빛난다.
+        // 대사가 없는 단계나 단추를 꺼낸 뒤에도 2단계가 보이게 한다
+        public void HintGlow(int step)
+        {
+            hintGlowAt = SpotFor(step);
+            if (hintGlowAt != null) hintGlowUntil = Time.time + hintGlowTime;
         }
 
         void OnExtracted(PullOutJudge p)
