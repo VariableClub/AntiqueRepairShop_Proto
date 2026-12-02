@@ -1361,13 +1361,13 @@ namespace Dokkaebi.EditorTools
             d.steps = new[]
             {
                 new RepairStepData { name = "살피기", action = RepairAction.Inspect, doneCondition = "흔들기 2회 (15m/s²)", discovery = true, hintLine = "H01", force = ForceKind.None },
-                new RepairStepData { name = "꺼내기", action = RepairAction.ExtractInsert, doneCondition = "단추와 쪽지를 둘 다 배 밖 10cm", discovery = true, force = ForceKind.Pull,
+                new RepairStepData { name = "꺼내기", action = RepairAction.ExtractInsert, doneCondition = "단추와 쪽지를 둘 다 배 밖 10cm", discovery = true, hintLine = "H01", force = ForceKind.Pull,
                     damageShape = "찢어진 배가 더 벌어짐 (손상 A)", damageSound = SfxKey.Tear,
                     mask = new DamageMask { enabled = true, uv = new Rect(0.38f, 0.40f, 0.21f, 0.27f), start = 8f, end = 17f, strength = 1f, note = "④~⑤ 아이 품의 곰 인형 → 안아 올린 품속 곰 인형 (완성본 11/30 측정)" } },
-                new RepairStepData { name = "넣기", action = RepairAction.ExtractInsert, doneCondition = "솜 3번", force = ForceKind.Push,
+                new RepairStepData { name = "넣기", action = RepairAction.ExtractInsert, doneCondition = "솜 3번", hintLine = "H03", force = ForceKind.Push,
                     damageShape = "솜이 뭉쳐 단추 자리가 틀어짐", damageSound = SfxKey.Thud,
                     mask = new DamageMask { enabled = true, uv = new Rect(0.30f, 0.60f, 0.16f, 0.22f), start = 8f, end = 13f, strength = 0.8f, note = "④ 잠든 아이 얼굴 쪽 (완성본 11/30 측정)" } },
-                new RepairStepData { name = "맞추기", action = RepairAction.Fit, doneCondition = "단추를 눈 자리에 (1.5cm, ±20°)", force = ForceKind.Push,
+                new RepairStepData { name = "맞추기", action = RepairAction.Fit, doneCondition = "단추를 눈 자리에 (1.5cm, ±20°)", hintLine = "H04", force = ForceKind.Push,
                     damageShape = "단추에 금 (손상 B)", damageSound = SfxKey.Crack,
                     mask = new DamageMask { enabled = true, uv = new Rect(0.43f, 0.36f, 0.25f, 0.56f), start = 12f, end = 17f, strength = 1f, note = "⑤ 할머니가 아이를 안아 올리는 순간 (완성본 11/30 측정, 12.5초부터 들어 올림)" } },
                 new RepairStepData { name = "맞추기 (순서)", action = RepairAction.Fit, doneCondition = "바늘구멍 4개 차례로 + 실 15cm", hintLine = "H02", force = ForceKind.None },
@@ -1745,6 +1745,15 @@ namespace Dokkaebi.EditorTools
             if (d.clueNote != clue) { d.clueNote = clue; changed = true; }
             const string space = "출입문 주변 조명이 따뜻하게 밝아짐 (대본 v1.2 SCENE 10). 둘째 밤 감사 편지는 최종 빌드";
             if (d.spaceChange != space) { d.spaceChange = space; changed = true; }
+            // 12/2 힌트 대사 (곰 2~4단계). 2단계 꺼내기 = 기획서 12장 '단추 위치' 행의 H01(1단계와 같은 막힘 지점),
+            //  3·4단계 = 가안 H03·H04 (기획서 12장 곰 인형 행이 '신주연 작성'으로 비어 있음, 대본 확정 전). 이미 정해진 칸은 덮어쓰지 않는다
+            void SetHint(int stepIndex, string lineId)
+            {
+                if (d.steps == null || stepIndex >= d.steps.Length || !string.IsNullOrEmpty(d.steps[stepIndex].hintLine)) return;
+                d.steps[stepIndex].hintLine = lineId;
+                changed = true;
+            }
+            SetHint(1, "H01"); SetHint(2, "H03"); SetHint(3, "H04");
             if (changed) { EditorUtility.SetDirty(d); Debug.Log("[씬 만들기] 곰 인형 데이터 대사 키를 대본 v1.2로 맞춤 (M01 끔, 마무리 = R01 반환 기록)"); }
         }
 
@@ -1763,7 +1772,10 @@ namespace Dokkaebi.EditorTools
             // M01 문장 변경(11/25): "내가 기억하는 그 아이야"는 누구의 기억인지 분명하지 않다는 실행 확인 → 기억 주인(그 아이)을 직접 말한다
             Add("M01", Speaker.Dokkaebi, "이건 그 아이의 기억이야. 나를 안고 할머니를 기다리던 아이.", "가안(11/25, 누구의 기억인지 도깨비가 직접 말함). 대사 끝 → 기억 영상");
             Add("C01", Speaker.Protagonist, "이제 그 아이에게 돌아가렴.", "가안(11/24). 반환 선반에 놓은 뒤 → 수선 장부 → 밤 전환");
-            if (added) { EditorUtility.SetDirty(t); Debug.Log("[씬 만들기] 대사 표에 피드백 대사(M01·C01, 가안) 추가"); }
+            // H03·H04 (12/2 가안): 곰 3·4단계 힌트 2단계 대사. 기획서 12장 곰 인형 행(솜 넣기·단추 맞추기)이 '신주연 작성'으로 비어 있어 임시로 채움. 문장 확정은 신주연 대본
+            Add("H03", Speaker.Dokkaebi, "축 처진 걸 보니… 속이 허전한가 봐.", "가안(12/2). 3단계(넣기) 힌트 2단계 (HNT-03). 신주연 대본 확정 필요");
+            Add("H04", Speaker.Dokkaebi, "한쪽 눈만 뜨고 있네… 나머지는 어디 갔을까.", "가안(12/2). 4단계(맞추기) 힌트 2단계 (HNT-03). 신주연 대본 확정 필요");
+            if (added) { EditorUtility.SetDirty(t); Debug.Log("[씬 만들기] 대사 표에 피드백·힌트 대사(M01·C01·H03·H04, 가안) 추가"); }
         }
 
         static void AddToBuildSettings(string path)

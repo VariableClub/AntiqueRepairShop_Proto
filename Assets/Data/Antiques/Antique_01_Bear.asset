@@ -47,7 +47,7 @@ MonoBehaviour:
     action: 1
     doneCondition: "\uB2E8\uCD94\uC640 \uCABD\uC9C0\uB97C \uB458 \uB2E4 \uBC30 \uBC16 10cm"
     discovery: 1
-    hintLine: 
+    hintLine: H01
     force: 1
     damageShape: "\uCC22\uC5B4\uC9C4 \uBC30\uAC00 \uB354 \uBC8C\uC5B4\uC9D0 (\uC190\uC0C1 A)"
     damageSound: 4
@@ -67,7 +67,7 @@ MonoBehaviour:
     action: 1
     doneCondition: "\uC19C 3\uBC88"
     discovery: 0
-    hintLine: 
+    hintLine: H03
     force: 2
     damageShape: "\uC19C\uC774 \uBB49\uCCD0 \uB2E8\uCD94 \uC790\uB9AC\uAC00 \uD2C0\uC5B4\uC9D0"
     damageSound: 5
@@ -87,7 +87,7 @@ MonoBehaviour:
     action: 2
     doneCondition: "\uB2E8\uCD94\uB97C \uB208 \uC790\uB9AC\uC5D0 (1.5cm, \xB120\xB0)"
     discovery: 0
-    hintLine: 
+    hintLine: H04
     force: 2
     damageShape: "\uB2E8\uCD94\uC5D0 \uAE08 (\uC190\uC0C1 B)"
     damageSound: 6

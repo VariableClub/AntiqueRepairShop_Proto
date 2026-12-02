@@ -33,6 +33,16 @@ MonoBehaviour:
     text: "\uD55C \uB540\uC529\u2026 \uCC28\uB840\uB300\uB85C."
     next: "BEAR_HINT_002. 5\uB2E8\uACC4(\uBD09\uD569) \uD78C\uD2B8 2\uB2E8\uACC4 (HNT-03)"
     voice: {fileID: 8300000, guid: e570726300244bd43b663bcf4dde420b, type: 3}
+  - id: H03
+    speaker: 0
+    text: "\uCD95 \uCC98\uC9C4 \uAC78 \uBCF4\uB2C8\u2026 \uC18D\uC774 \uD5C8\uC804\uD55C\uAC00 \uBD10."
+    next: "\uAC00\uC548(12/2). 3\uB2E8\uACC4(\uB123\uAE30) \uD78C\uD2B8 2\uB2E8\uACC4 (HNT-03). \uC2E0\uC8FC\uC5F0 \uB300\uBCF8 \uD655\uC815 \uD544\uC694"
+    voice: {fileID: 0}
+  - id: H04
+    speaker: 0
+    text: "\uD55C\uCABD \uB208\uB9CC \uB728\uACE0 \uC788\uB124\u2026 \uB098\uBA38\uC9C0\uB294 \uC5B4\uB514 \uAC14\uC744\uAE4C."
+    next: "\uAC00\uC548(12/2). 4\uB2E8\uACC4(\uB9DE\uCD94\uAE30) \uD78C\uD2B8 2\uB2E8\uACC4 (HNT-03). \uC2E0\uC8FC\uC5F0 \uB300\uBCF8 \uD655\uC815 \uD544\uC694"
+    voice: {fileID: 0}
   - id: P01
     speaker: 1
     text: "\uC774\uC0C1\uD558\uB124\u2026/\uCC98\uC74C \uBCF4\uB294 \uAE30\uC5B5\uC778\uB370, \uC5B4\uB518\uAC00 \uC775\uC219\uD574."
