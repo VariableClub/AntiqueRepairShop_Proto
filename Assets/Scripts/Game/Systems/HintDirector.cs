@@ -11,8 +11,12 @@ namespace Dokkaebi
     //  - 2단계: 그 단계 데이터의 힌트 대사(H01 등)를 물건 옆에. 대사가 없는 단계는 건너뛴다.
     //    단계가 바뀌면 대기열에 남은 이전 단계 힌트 대사는 지운다. 연출 대사가 먼저 나온다(대기열 순서) (21-4)
     //  - 3단계: 정답 위치에 작은 빛 점이 깜박인다. 처리 자리 빛 윤곽(물건 모양)과는 모양으로 구분 (12장)
-    //  - 반복 (11/25 실행 확인 '한 번만 나와서 계속 만지작거려도 모름'): 도달한 힌트는 진행할 때까지 되풀이한다.
-    //    움찔은 nudgeRepeat초마다, 힌트 대사는 lineRepeat초마다(다른 대사가 떠 있으면 미룸). 빛 점은 켜진 채로
+    //  - 반복 (11/25 실행 확인 '한 번만 나와서 계속 만지작거려도 모름'): 도달한 힌트는 물건 상태가 바뀔 때까지 되풀이한다.
+    //    1단계는 level1Repeat초마다, 힌트 대사는 lineRepeat초마다(다른 대사가 떠 있으면 미룸). 빛 점은 켜진 채로 계속 깜박인다
+    //  - 단계 진행 규칙 (12/2 점검): 단계·타이머는 ① 부품 결합(PartFitted) ② 단계 완료(StepCompleted) ③ 수선 단계 번호가 바뀔 때만 처음부터.
+    //    잡기·틀린 조작(TouchCue)은 지금 단계 힌트를 다시 보여 주기만 하고 Level·Elapsed를 건드리지 않는다.
+    //    잡고 있는 동안에도 타이머는 흐른다. 기억 연출(MemoryTriggered)부터는 멈춘다.
+    //    반복 연출은 단계 상승(Update의 while) 뒤에 실행되고 Elapsed를 바꾸지 않으므로 다음 단계 진행을 막지 않는다
     //  - 만질 때 다시 보여 주기 (11/25): 이미 나온 힌트가 있으면 곰 인형을 잡거나 틀린 조작을 할 때 그 힌트를 한 번 더 (touchCooldown초 간격).
     //    힌트 단계를 앞당기지는 않는다 (12장 '반복 실패 횟수에 따른 별도 힌트는 없다', 만지기로 타이머가 리셋되지도 않는다)
     // 시작값은 5주차 플레이테스트와 12월 힌트 타이밍 테스트(n=6, 기획서 7장)에서 조정한다.
@@ -33,10 +37,10 @@ namespace Dokkaebi
         [Tooltip("발견 단계 (단계 데이터의 discovery)")]
         public float[] discoveryTimes = { 20f, 30f, 40f };
 
-        [Header("반복·만질 때 (11/25)")]
-        [Tooltip("힌트 1단계 이상이면 이 간격(초)마다 다시 움찔")]
-        public float nudgeRepeat = 8f;
-        [Tooltip("힌트 2단계 이상이면 이 간격(초)마다 힌트 대사를 다시")]
+        [Header("반복·만질 때 (11/25, 12/2 단계별 간격)")]
+        [Tooltip("힌트 1단계 이상이면 이 간격(초)마다 1단계 연출을 다시 (12/2 제안값 15초. 이전 필드 nudgeRepeat 8초를 대신한다)")]
+        public float level1Repeat = 15f;
+        [Tooltip("힌트 2단계 이상이면 이 간격(초)마다 힌트 대사를 다시 (12/2 제안값 20초)")]
         public float lineRepeat = 20f;
         [Tooltip("곰 인형을 잡거나 틀린 조작을 할 때 이미 나온 힌트를 다시 보여 주는 최소 간격 (초)")]
         public float touchCooldown = 5f;
@@ -113,8 +117,9 @@ namespace Dokkaebi
             int step = repair.CurrentStep;
             bool said = Level >= 2 && dialogue != null && !dialogue.IsBusy && SayHint(step);
             if (said) nextLine = Elapsed + lineRepeat;            // 곧바로 또 나오지 않게
-            else { Nudge(step, TargetFor(step)); nextNudge = Elapsed + nudgeRepeat; }
-            Debug.Log($"[힌트] {ItemId}: {why} → 힌트 {Level}단계 다시 ({(said ? "대사" : "움찔")})");
+            else { ShowLevel1(step); nextNudge = Elapsed + level1Repeat; }
+            // Level·Elapsed는 그대로 (잡기·틀린 조작으로 단계를 되돌리거나 앞당기지 않는다, 12장)
+            Debug.Log($"[힌트] {ItemId}: {why} → 힌트 {Level}단계 다시 ({(said ? "대사" : "1단계 연출")})");
         }
 
         // ---- 타이머 켜고 끄기 (21-5: S2 켬 / S3 멈춤 / 그 외 끔) ----
@@ -173,11 +178,11 @@ namespace Dokkaebi
             var times = IsDiscovery(step) ? discoveryTimes : normalTimes;
             while (Level < 3 && Level < times.Length && Elapsed >= times[Level]) Raise(step, Level + 1);
 
-            // 도달한 힌트를 진행할 때까지 되풀이 (11/25)
+            // 도달한 힌트를 진행할 때까지 되풀이 (11/25). 단계 상승 뒤에 실행되고 Elapsed를 바꾸지 않는다
             if (Level >= 1 && Elapsed >= nextNudge)
             {
-                Nudge(step, TargetFor(step));
-                nextNudge = Elapsed + nudgeRepeat;
+                ShowLevel1(step);
+                nextNudge = Elapsed + level1Repeat;
             }
             if (Level >= 2 && Elapsed >= nextLine && dialogue != null && !dialogue.IsBusy)
             {
@@ -202,11 +207,14 @@ namespace Dokkaebi
             var target = TargetFor(step);
             switch (level)
             {
-                case 1: Nudge(step, target); nextNudge = Elapsed + nudgeRepeat; break;
+                case 1: ShowLevel1(step); nextNudge = Elapsed + level1Repeat; break;
                 case 2: SayHint(step); nextLine = Elapsed + lineRepeat; break;
                 case 3: ShowDot(target); break;
             }
         }
+
+        // 힌트 1단계 연출 한 번 (HNT-02). 반복·만질 때 다시 보여 주기도 여기를 거친다
+        void ShowLevel1(int step) { Nudge(step, TargetFor(step)); }
 
         // HNT-02: 곰 인형 전체가 정답 쪽(1~3단계 찢어진 배, 4단계 눈 자리, 5단계 다음 바늘구멍)으로 두 번 움찔.
         // 손에 들고 있으면 그 손에 약한 진동 (11/25 변경, 이전: 몸통만 커졌다 작아짐 / 모델만 기울어짐)
