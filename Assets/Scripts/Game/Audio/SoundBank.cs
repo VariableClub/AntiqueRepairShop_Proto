@@ -24,7 +24,8 @@ namespace Dokkaebi
         Pen,            // 밤 전환: 펜으로 긋는 사각사각 (작업대 왼쪽 뒤)
         Place,          // 처리 자리에 올려 둠
         WrongPlace,     // 잘못된 처리 자리 (튕김)
-        LatencyClick    // 에어팟 지연 확인용 짧은 클릭 (SND-04)
+        LatencyClick,   // 에어팟 지연 확인용 짧은 클릭 (SND-04)
+        Rattle          // 곰 인형 배 속 단추 달그락 (12/2, 신주연 SFX_Bear_Rattle/달그락.WAV). 값 순서를 바꾸지 않게 맨 뒤에 둔다
     }
 
     // 효과음 묶음. MVP는 임시음 (D173: 정식 효과음은 12월 이후 강민우).

@@ -43,6 +43,25 @@ namespace Dokkaebi
         public float doneFlashTime = 0.8f;
         public Color spotColor = new Color(1f, 0.9f, 0.6f, 1f);
 
+        [Header("달그락 (12/2): 단추가 배 안에 있는 동안 흔들 때마다")]
+        [Tooltip("달그락 소리 사이 최소 간격 (초)")]
+        public float rattleMinInterval = 0.25f;
+        [Tooltip("이 가속도(m/s²)에서 가장 크게. 시작은 흔들기 판정 임계값(ShakeDetector.threshold, 15m/s²)")]
+        public float rattleAccelMax = 40f;
+        [Tooltip("임계값일 때 / 가장 셀 때 음량 배율")]
+        public Vector2 rattleVolume = new Vector2(0.6f, 1f);
+        [Tooltip("임계값일 때 / 가장 셀 때 음높이 배율")]
+        public Vector2 rattlePitch = new Vector2(0.95f, 1.1f);
+
+        [Header("배 틈 희미한 빛 (12/2 힌트 2단계 자동 달그락)")]
+        [Range(0f, 1f)] public float hintGlowAlpha = 0.15f;
+        public float hintGlowTime = 1.2f;
+
+        float lastRattle = -999f, hintGlowUntil = -1f;
+
+        // 단추가 아직 배 안에 있는지 (달그락이 나는 동안)
+        public bool ButtonInside => buttonPull != null && !buttonPull.Extracted;
+
         MaterialPropertyBlock spotBlock;
         Vector3 spotScale = Vector3.one;
         float flashUntil = -1f;
@@ -112,6 +131,13 @@ namespace Dokkaebi
                 at = flashAt;
                 alpha = Mathf.Sin(t * Mathf.PI) * Mathf.Min(1f, spotMaxAlpha * 2.2f);
                 grow = 1f + 0.8f * t;
+            }
+            else if (Time.time < hintGlowUntil && belly != null)
+            {
+                // 힌트 2단계 자동 달그락: 배 틈이 희미하게 한 번 빛난다
+                float t = 1f - (hintGlowUntil - Time.time) / hintGlowTime;
+                at = belly.transform;
+                alpha = Mathf.Sin(t * Mathf.PI) * hintGlowAlpha;
             }
             else if (CurrentStep >= 1 && CurrentStep <= 5)
             {
@@ -183,14 +209,37 @@ namespace Dokkaebi
         void OnShaken(int count)
         {
             // 단추가 배 안에 있으면 달그락 (진동 + 배 천이 들썩임, Q-254)
-            bool rattle = buttonPull != null && !buttonPull.Extracted;
+            bool rattle = ButtonInside;
             if (rattle)
             {
                 Haptics.Play(bear.Hand, Haptics.Rattle);
                 if (view != null) view.PulseBelly();
+                PlayRattle(shake != null ? shake.LastAcceleration : 0f); // 소리는 진동과 함께 (소리만으로 정보를 주지 않는다, 18장)
             }
             Debug.Log($"[살피기] {itemId}: 흔들기 {count}회{(rattle ? " (배 쪽에서 달그락)" : "")}");
             if (CurrentStep == 1 && count >= shakesRequired) Complete(1);
+        }
+
+        // 달그락 소리: 흔들림이 셀수록 크고 조금 높게. rattleMinInterval보다 촘촘하면 건너뛴다
+        void PlayRattle(float accel)
+        {
+            if (Time.time - lastRattle < rattleMinInterval || bear == null) return;
+            lastRattle = Time.time;
+            float min = shake != null ? shake.threshold : 15f;
+            float k = Mathf.InverseLerp(min, Mathf.Max(min + 0.01f, rattleAccelMax), accel);
+            Sfx.Play(SfxKey.Rattle, bear.transform.position, Mathf.Lerp(rattleVolume.x, rattleVolume.y, k), Mathf.Lerp(rattlePitch.x, rattlePitch.y, k));
+        }
+
+        // 힌트 2단계 자동 달그락 (12/2): 인형이 약하게 흔들리며 달그락 + 배 틈 희미한 빛. 들고 있으면 진동.
+        // 흔들기 판정(ShakeDetector)을 거치지 않으므로 1단계 완료 조건(흔들기 2회)에는 세지 않는다
+        public void HintRattle(float shakeScale, float volume)
+        {
+            if (!ButtonInside || bear == null) return;
+            if (view != null) view.HintTwitch(belly != null ? belly.transform.position : bear.transform.position, shakeScale);
+            if (bear.IsHeld) Haptics.Play(bear.Hand, Haptics.Rattle);
+            lastRattle = Time.time;
+            Sfx.Play(SfxKey.Rattle, bear.transform.position, volume);
+            hintGlowUntil = Time.time + hintGlowTime;
         }
 
         void OnExtracted(PullOutJudge p)

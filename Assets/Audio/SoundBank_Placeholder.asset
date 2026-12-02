@@ -103,3 +103,8 @@ MonoBehaviour:
     volume: 0.9
     pitchJitter: 0
     spatial: 0
+  - key: 18
+    clip: {fileID: 8300000, guid: 81874e68bdf3f2447a80c1931f447ff7, type: 3}
+    volume: 0.8
+    pitchJitter: 0.03
+    spatial: 1

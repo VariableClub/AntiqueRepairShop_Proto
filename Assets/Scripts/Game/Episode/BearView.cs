@@ -83,15 +83,16 @@ namespace Dokkaebi
         //  - 이전에는 모델 몸통만 키우거나(PulseBelly) 모델만 기울여(Lean) 찢어진 배·단추 자리·실은 그대로 있어 부자연스러웠다 (11/25 실행 확인)
         //  - 바닥에 놓여 있으면 물리로 살짝 튀며 기운다 → 몸에 붙은 것이 모두 같이 움직인다
         //  - 손에 들고 있으면 물리가 손을 따라가므로 대신 그 손에 약한 진동 두 번 (Haptics.HintTwitch)
-        public void HintTwitch(Vector3 worldTarget)
+        // scale: 움찔 세기 배율 (12/2 힌트 2단계 자동 달그락은 약하게). 기본 1이면 예전과 같다
+        public void HintTwitch(Vector3 worldTarget, float scale = 1f)
         {
             if (twitching != null) StopCoroutine(twitching);
-            twitching = StartCoroutine(TwitchRoutine(worldTarget));
+            twitching = StartCoroutine(TwitchRoutine(worldTarget, scale));
         }
 
         Coroutine twitching;
 
-        System.Collections.IEnumerator TwitchRoutine(Vector3 worldTarget)
+        System.Collections.IEnumerator TwitchRoutine(Vector3 worldTarget, float scale)
         {
             var g = GetComponent<Grabbable>();
             for (int rep = 0; rep < 2; rep++)
@@ -102,8 +103,8 @@ namespace Dokkaebi
                 {
                     Vector3 dir = Vector3.ProjectOnPlane(worldTarget - rb.worldCenterOfMass, Vector3.up);
                     rb.WakeUp();
-                    rb.AddForce(Vector3.up * twitchHop, ForceMode.VelocityChange);
-                    if (dir.sqrMagnitude > 1e-6f) rb.AddTorque(Vector3.Cross(Vector3.up, dir.normalized) * twitchTilt, ForceMode.VelocityChange);
+                    rb.AddForce(Vector3.up * twitchHop * scale, ForceMode.VelocityChange);
+                    if (dir.sqrMagnitude > 1e-6f) rb.AddTorque(Vector3.Cross(Vector3.up, dir.normalized) * twitchTilt * scale, ForceMode.VelocityChange);
                 }
                 else break; // 고정된 상태(잠김·키네마틱)면 움직이지 않는다. 대사·빛 점 힌트는 그대로 나온다
                 yield return new WaitForSeconds(twitchGap);

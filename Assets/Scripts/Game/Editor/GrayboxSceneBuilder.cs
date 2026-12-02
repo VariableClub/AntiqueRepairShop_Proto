@@ -1293,10 +1293,22 @@ namespace Dokkaebi.EditorTools
             }
         }
 
+        // 달그락 (12/2): 신주연 효과음 SFX_Bear_Rattle/달그락.WAV. 효과음 묶음에 칸이 없을 때만 넣는다
+        const string RattleClipPath = "Assets/Audio/SFX/SFX_Bear_Rattle/달그락.WAV";
+        static void AddRattle(SoundBank bank)
+        {
+            if (bank.Find(SfxKey.Rattle) != null) return;
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(RattleClipPath);
+            if (clip == null) { Debug.LogWarning($"[씬 만들기] 달그락 소리가 없음: {RattleClipPath}"); return; }
+            bank.entries.Add(new SoundBank.Entry { key = SfxKey.Rattle, clip = clip, volume = 0.8f, spatial = 1f, pitchJitter = 0.03f });
+            EditorUtility.SetDirty(bank);
+            Debug.Log("[씬 만들기] 효과음 묶음에 달그락(Rattle) 추가");
+        }
+
         static SoundBank EnsureSoundBank()
         {
             var bank = AssetDatabase.LoadAssetAtPath<SoundBank>(BankPath);
-            if (bank != null) return bank;
+            if (bank != null) { AddRattle(bank); return bank; }
             bank = ScriptableObject.CreateInstance<SoundBank>();
             void Add(SfxKey k, string file, float vol = 0.8f, float spatial = 1f, float jitter = 0.03f)
             {
@@ -1320,6 +1332,7 @@ namespace Dokkaebi.EditorTools
             Add(SfxKey.Place, "SFX_Place.wav", 0.8f);
             Add(SfxKey.WrongPlace, "SFX_WrongPlace.wav", 0.8f);
             Add(SfxKey.LatencyClick, "SFX_LatencyClick.wav", 0.9f, 0f, 0f); // 지연만 보려고 머리에서 들리게(2D)
+            AddRattle(bank);
             AssetDatabase.CreateAsset(bank, BankPath);
             return bank;
         }

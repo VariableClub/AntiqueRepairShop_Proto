@@ -77,6 +77,14 @@ namespace Dokkaebi
         [Tooltip("대상이 비어 있는 단계에서 예전 인형 움찔로 대신할지")]
         public bool twitchWhenNoLampTarget = false;
 
+        [Header("힌트 2단계 자동 달그락 (12/2, 단추가 배 안에 있는 동안)")]
+        [Tooltip("자동 달그락 간격 (초, 최소·최대 사이에서 고른다)")]
+        public Vector2 autoRattleInterval = new Vector2(6f, 8f);
+        [Tooltip("인형 흔들림 세기 (힌트 움찔 대비 배율)")]
+        [Range(0f, 1f)] public float autoRattleShake = 0.4f;
+        [Tooltip("자동 달그락 음량 배율")]
+        [Range(0f, 1f)] public float autoRattleVolume = 0.6f;
+
         [Header("빛 점")]
         [Tooltip("깜박임 한 번의 길이 (초)")]
         public float blinkPeriod = 0.7f;
@@ -88,7 +96,7 @@ namespace Dokkaebi
 
         bool running;
         int timedStep;
-        float nextNudge, nextLine, lastTouchCue = -999f;
+        float nextNudge, nextLine, nextAutoRattle, lastTouchCue = -999f;
         Grabbable watchedBear;
         LightingDirector lighting;
         Quaternion lampHeadBase;
@@ -283,6 +291,12 @@ namespace Dokkaebi
                 SayHint(step);
                 nextLine = Elapsed + lineRepeat;
             }
+            // 힌트 2단계: 단추가 배 안에 있으면 6~8초마다 자동 달그락 (단추를 꺼내면 ButtonInside가 false라 멈춘다)
+            if (Level >= 2 && Elapsed >= nextAutoRattle && repair.ButtonInside)
+            {
+                repair.HintRattle(autoRattleShake, autoRattleVolume);
+                nextAutoRattle = Elapsed + Random.Range(autoRattleInterval.x, Mathf.Max(autoRattleInterval.x, autoRattleInterval.y));
+            }
         }
 
         bool IsDiscovery(int step)
@@ -302,7 +316,7 @@ namespace Dokkaebi
             switch (level)
             {
                 case 1: ShowLevel1(step); nextNudge = Elapsed + level1Repeat; break;
-                case 2: SayHint(step); nextLine = Elapsed + lineRepeat; break;
+                case 2: SayHint(step); nextLine = Elapsed + lineRepeat; nextAutoRattle = Elapsed; break;
                 case 3: ShowDot(target); break;
             }
         }

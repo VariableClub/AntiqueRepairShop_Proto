@@ -51,10 +51,11 @@ namespace Dokkaebi
             return src;
         }
 
-        public static void Play(SfxKey key, Vector3 position, float volumeScale = 1f)
+        // pitchScale: 재생 음높이 배율 (12/2 달그락 속도별 피치). 기본 1이면 예전과 같다
+        public static void Play(SfxKey key, Vector3 position, float volumeScale = 1f, float pitchScale = 1f)
         {
             if (Instance == null) { Debug.Log($"[효과음] {key} (Sfx 없음)"); return; }
-            Instance.PlayInternal(key, position, volumeScale);
+            Instance.PlayInternal(key, position, volumeScale, pitchScale);
         }
 
         public static float Length(SfxKey key)
@@ -63,7 +64,7 @@ namespace Dokkaebi
             return e != null && e.clip != null ? e.clip.length : 0f;
         }
 
-        void PlayInternal(SfxKey key, Vector3 position, float volumeScale)
+        void PlayInternal(SfxKey key, Vector3 position, float volumeScale, float pitchScale)
         {
             var e = bank != null ? bank.Find(key) : null;
             if (e == null || e.clip == null) { Debug.Log($"[효과음] {key} (소리 파일 없음)"); return; }
@@ -73,7 +74,7 @@ namespace Dokkaebi
             src.clip = e.clip;
             src.volume = e.volume * volumeScale;
             src.spatialBlend = e.spatial;
-            src.pitch = 1f + Random.Range(-e.pitchJitter, e.pitchJitter);
+            src.pitch = pitchScale * (1f + Random.Range(-e.pitchJitter, e.pitchJitter));
             src.Play();
         }
     }
