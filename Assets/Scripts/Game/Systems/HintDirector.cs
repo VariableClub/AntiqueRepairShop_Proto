@@ -8,7 +8,7 @@ namespace Dokkaebi
     //  - 물건 상태가 바뀔 때(부품 결합·단계 완료)만 처음부터 센다. 만지기만 하거나 틀린 조작·억지 경고가 나도 계속 흐른다 (12장·21-4)
     //  - 반복 실패 횟수에 따른 별도 힌트는 없다 (12장)
     //  - 시작값: 일반 단계 10·20·30초, 발견 단계(곰 1·2단계) 20·30·40초 (기능명세서 HNT-01)
-    //  - 1단계: 물건이 살펴볼 쪽으로 움찔한다. 곰 1~3단계는 배 쪽 움찔, 4·5단계는 눈 자리·다음 바늘구멍 쪽으로 기움 (12장 표)
+    //  - 1단계 (곰 인형): 천장에서 막힘 지점 '부위'(단추 위치·솜 넣기 = 몸통, 단추 맞추기 = 머리, 바늘 순서 = 바늘판)로 스포트라이트가 내려온다 (12/2 수정, 아래 참고)
     //  - 2단계: 그 단계 데이터의 힌트 대사(H01 등)를 물건 옆에. 대사가 없는 단계는 건너뛴다.
     //    단계가 바뀌면 대기열에 남은 이전 단계 힌트 대사는 지운다. 연출 대사가 먼저 나온다(대기열 순서) (21-4)
     //  - 3단계: 정답 위치에 작은 빛 점이 깜박인다. 처리 자리 빛 윤곽(물건 모양)과는 모양으로 구분 (12장)
@@ -20,13 +20,12 @@ namespace Dokkaebi
     //    반복 연출은 단계 상승(Update의 while) 뒤에 실행되고 Elapsed를 바꾸지 않으므로 다음 단계 진행을 막지 않는다
     //  - 만질 때 다시 보여 주기 (11/25): 이미 나온 힌트가 있으면 곰 인형을 잡거나 틀린 조작을 할 때 그 힌트를 한 번 더 (touchCooldown초 간격).
     //    힌트 단계를 앞당기지는 않는다 (12장 '반복 실패 횟수에 따른 별도 힌트는 없다', 만지기로 타이머가 리셋되지도 않는다)
-    //  - 1단계 스탠드 조명 (12/2, 곰 인형): 인형 전체 움찔 대신 작업대 스탠드 갓이 lampTurnTime초에 걸쳐 막힘 지점 쪽으로 돌고,
-    //    Spot Light(poolLight)로 그 자리에 부드러운 빛 웅덩이를 만든다. 주변을 어둡게 하지 않는다.
-    //    (12/2 2차) 씬에 이름에 '힌트'가 든 Spot Light가 없으면 스탠드 빛(LightingDirector.lamp) 자리에 실행 때 하나 만든다.
-    //    한 번의 1단계 = 조준하며 poolFadeIn초에 걸쳐 켜짐 → poolHold초 유지 → poolFadeOut초에 걸쳐 꺼짐. level1Repeat초마다 되풀이
-    //    스탠드 빛(LightingDirector.lamp, 팀원 조명 연출 대상)은 건드리지 않는다. 기억 연출 중(LightingDirector.InMemory)에는 하지 않는다.
-    //    빛 웅덩이는 크고 둥근 원이라 반환 선반 빛 윤곽(물건 모양)·3단계 빛 점(지름 1.4cm)과 모양이 다르다.
-    //    씬 파일은 바꾸지 않는다: 비어 있는 칸은 실행 때 이름으로 찾고, 힌트용 Spot Light만 없으면 실행 때 만든다 (씬에 저장되지 않음)
+    //  - 1단계 천장 스포트라이트 (12/2 3차, 곰 인형): 스탠드 모델(갓)은 움직이지 않는다. 천장 높이에서 막힘 지점 부위로 Spot Light가 곧게 내려온다.
+    //    비추는 범위는 눈·배 한 점이 아니라 부위 전체다: 단추 위치(1·2단계)·솜 넣기(3단계) = 몸통, 단추 맞추기(4단계) = 머리, 바늘 순서(5단계) = 바늘판.
+    //    중심은 곰 인형 기준 로컬 좌표(regionCenters)라 인형을 들거나 옮겨도 따라가고, 스포트 각도는 부위 반지름과 천장 높이로 계산한다.
+    //    씬에 이름에 '힌트'가 든 Spot Light가 없으면 실행 때 월드에 하나 만든다(씬에 저장되지 않음). 스탠드 빛(LightingDirector.lamp)은 건드리지 않는다.
+    //    한 번의 1단계 = poolFadeIn초에 걸쳐 켜짐 → poolHold초 유지 → poolFadeOut초에 걸쳐 꺼짐. level1Repeat초마다 되풀이. 주변을 어둡게 하지 않는다.
+    //    기억 연출 중(LightingDirector.InMemory)에는 하지 않는다. 빛 웅덩이는 크고 둥근 원이라 반환 선반 빛 윤곽(물건 모양)·3단계 빛 점(지름 1.4cm)과 모양이 다르다.
     // 시작값은 5주차 플레이테스트와 12월 힌트 타이밍 테스트(n=6, 기획서 7장)에서 조정한다.
     public class HintDirector : MonoBehaviour
     {
@@ -53,47 +52,45 @@ namespace Dokkaebi
         [Tooltip("곰 인형을 잡거나 틀린 조작을 할 때 이미 나온 힌트를 다시 보여 주는 최소 간격 (초)")]
         public float touchCooldown = 5f;
 
-        [Header("힌트 1단계: 스탠드 조명 (곰 인형, 12/2)")]
-        [Tooltip("켜면 1단계를 스탠드 조명으로, 끄면 예전 인형 움찔로")]
+        [Header("힌트 1단계: 천장 스포트라이트 (곰 인형, 12/2)")]
+        [Tooltip("켜면 1단계를 천장 스포트라이트로, 끄면 예전 인형 움찔로")]
         public bool useLampLevel1 = true;
-        [Tooltip("돌릴 스탠드 머리(갓). 비우면 실행 때 씬의 SM_Lamp1 아래 SM_Hanji를 찾는다")]
-        public Transform lampHead;
-        [Tooltip("갓도 막힘 지점 쪽으로 기울일지 (보조 연출). 갓 회전 기준점이 맞지 않으면 끈다")]
-        public bool tiltLampHead = true;
-        [Tooltip("갓의 로컬 축 중 빛이 나가는 방향. 모델 축에 맞춰 Inspector에서 조정")]
-        public Vector3 lampHeadAimAxis = Vector3.down;
-        [Tooltip("갓이 원래 방향에서 최대 몇 도까지 도는지")]
-        public float lampMaxTurn = 35f;
-        [Tooltip("막힘 지점 쪽으로 도는 시간 (초)")]
-        public float lampTurnTime = 2f;
-        [Tooltip("힌트가 끝나면 원래 방향으로 돌아오는 시간 (초)")]
-        public float lampReturnTime = 1f;
-        [Tooltip("빛 웅덩이용 Spot Light. 비우면 스탠드(SM_Lamp1) 아래에서 이름에 '힌트'가 들어간 Light를 찾고, 없으면 실행 때 만든다")]
+        [Tooltip("스포트라이트용 Spot Light. 비우면 씬에서 이름에 '힌트'가 들어간 Light를 찾고, 없으면 실행 때 천장 높이에 만든다")]
         public Light poolLight;
         [Tooltip("찾지 못하면 실행 때 Spot Light를 만들지")]
         public bool createPoolLightIfMissing = true;
-        [Tooltip("빛 웅덩이 세기")]
-        public float poolIntensity = 2f;
-        [Tooltip("스포트 각도 (도)")]
-        [Range(10f, 80f)] public float poolSpotAngle = 50f; // 12/2 실행 확인: 28°는 점처럼 보여 부위 주변까지 비추게 넓힘
+        [Tooltip("천장 높이 (월드 Y, m). 0 이하면 씬의 '천장 보조광' 조명 높이를 따르고, 그것도 없으면 부위 위 fallbackHeight")]
+        public float ceilingY = 0f;
+        [Tooltip("천장 조명을 못 찾을 때 비추는 부위 위 높이 (m)")]
+        public float fallbackHeight = 1.5f;
+        [Tooltip("막힘 지점별 비추는 부위의 중심 (곰 인형 기준 로컬 좌표, 곰 1~5단계). 곰 기준점: 발 아래 가운데 = 원점, +y 머리, +z 배 (GrayboxSceneBuilder 곰 기준점). 1~3단계 몸통, 4단계 머리, 5단계는 바늘판이 있으면 바늘판")]
+        public Vector3[] regionCenters =
+        {
+            new Vector3(0f, 0.09f, 0.03f), new Vector3(0f, 0.09f, 0.03f), new Vector3(0f, 0.09f, 0.03f),
+            new Vector3(0f, 0.21f, 0.02f), new Vector3(0f, 0.09f, 0.03f),
+        };
+        [Tooltip("막힘 지점별 비추는 범위의 반지름 (m, 곰 1~5단계). 몸통은 폭 25cm·높이 30cm 인형 기준")]
+        public float[] regionRadius = { 0.13f, 0.13f, 0.13f, 0.11f, 0.15f };
+        [Tooltip("범위 가장자리까지 빛이 닿도록 하는 여유 배율")]
+        [Range(1f, 2f)] public float spotCoverMargin = 1.25f;
         [Tooltip("안쪽 각도 비율 (작을수록 가장자리가 부드럽다)")]
-        [Range(0f, 1f)] public float poolInnerRatio = 0.2f;
-        [Tooltip("스포트 도달 거리 (m)")]
-        public float poolRange = 2.5f;
+        [Range(0f, 1f)] public float spotInnerRatio = 0.4f;
+        [Tooltip("부위 표면에 닿는 밝기 목표. 스포트 세기는 이 값 × 높이²로 정해 높이가 달라도 같게 보인다")]
+        public float spotBrightness = 3f;
         [Tooltip("스탠드 기본색을 따를지 (LightingDirector.lampBaseColor를 읽기만 한다). 끄면 poolColor")]
         public bool poolUseLampColor = true;
         public Color poolColor = new Color(1f, 0.82f, 0.6f);
-        [Tooltip("켜지는 시간 (초, 조준과 함께)")]
-        public float poolFadeIn = 2f;
+        [Tooltip("켜지는 시간 (초)")]
+        public float poolFadeIn = 1.5f;
         [Tooltip("켜진 채 유지하는 시간 (초)")]
         public float poolHold = 5f;
-        [Tooltip("꺼지는 시간 (초, 갓도 이때 돌아온다)")]
+        [Tooltip("꺼지는 시간 (초)")]
         public float poolFadeOut = 1.5f;
-        [Tooltip("막힘 지점별 1단계 대상 (곰 1~5단계). 비우면 실행 때 기본값: 1·2단계(단추 위치) = 인형 몸통, 5단계(바늘 순서) = 바늘판(없으면 바늘꽂이). 3단계(솜 넣기)·4단계(단추 맞추기)는 비워 둔다")]
+        [Tooltip("막힘 지점별 중심을 직접 지정할 때 (곰 1~5단계). 비우면 regionCenters를 쓴다")]
         public Transform[] lampTargets = new Transform[5];
         [Tooltip("막힘 지점 이름 (로그용, 곰 1~5단계)")]
         public string[] stuckPoints = { "단추 위치", "단추 위치", "솜 넣기", "단추 맞추기", "바늘 순서" };
-        [Tooltip("대상이 비어 있는 단계에서 예전 인형 움찔로 대신할지")]
+        [Tooltip("범위를 못 정한 단계에서 예전 인형 움찔로 대신할지")]
         public bool twitchWhenNoLampTarget = false;
 
         [Header("힌트 2단계 자동 달그락 (12/2, 단추가 배 안에 있는 동안)")]
@@ -120,10 +117,11 @@ namespace Dokkaebi
         float nextNudge, nextLine, nextAutoRattle, lastTouchCue = -999f;
         Grabbable watchedBear;
         LightingDirector lighting;
-        Quaternion lampHeadBase;
-        bool lampResolved, lampHeadBaseSet, lampMissingLogged;
-        Transform lampAimedAt, needleBoard;
-        Coroutine lampRoutine;
+        bool spotResolved, lampMissingLogged;
+        float ceilingLightY;
+        Transform needleBoard;
+        int spotStep;
+        Coroutine spotRoutine;
         Renderer dotRenderer;
         Vector3 dotScale = Vector3.one;
 
@@ -149,76 +147,87 @@ namespace Dokkaebi
             WatchBear();
         }
 
-        void Start() { WatchBear(); ResolveLamp(); }
+        void Start() { WatchBear(); ResolveSpot(); }
 
-        // ---- 스탠드 찾기 (씬에 있는 것만 쓴다) ----
-        void ResolveLamp()
+        // ---- 스포트라이트 준비 (씬에 있는 것만 쓴다) ----
+        void ResolveSpot()
         {
-            if (lampResolved) return;
-            lampResolved = true;
+            if (spotResolved) return;
+            spotResolved = true;
             lighting = FindAnyObjectByType<LightingDirector>();
-            var lampRoot = GameObject.Find("SM_Lamp1");
-            if (lampHead == null && lampRoot != null) lampHead = FindChild(lampRoot.transform, "SM_Hanji");
-            if (poolLight == null)
+            foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Include))
             {
-                var searchRoot = lampRoot != null ? lampRoot.transform : lampHead;
-                if (searchRoot != null)
-                    foreach (var l in searchRoot.GetComponentsInChildren<Light>(true))
-                        if (l.name.Contains("힌트")) { poolLight = l; break; }
+                if (poolLight == null && l.name.Contains("힌트")) poolLight = l;
+                if (ceilingLightY <= 0f && l.name.Contains("천장")) ceilingLightY = l.transform.position.y;
             }
             bool created = false;
             if (poolLight == null && createPoolLightIfMissing) { poolLight = CreatePoolLight(); created = poolLight != null; }
-            if (poolLight != null) { poolLight.intensity = 0f; poolLight.enabled = false; }
-            Debug.Log($"[힌트] {ItemId}: 1단계 스탠드 조명 — 갓 {(lampHead != null ? lampHead.name : "없음")}, 빛 웅덩이 {(poolLight != null ? poolLight.name + (created ? " (실행 때 만듦)" : "") : "없음 (스탠드 자리를 못 찾아 생략)")}");
+            if (poolLight != null)
+            {
+                poolLight.type = LightType.Spot;
+                poolLight.shadows = LightShadows.None;
+                poolLight.color = poolUseLampColor && lighting != null ? lighting.lampBaseColor : poolColor;
+                poolLight.intensity = 0f;
+                poolLight.enabled = false;
+            }
+            Debug.Log($"[힌트] {ItemId}: 1단계 천장 스포트라이트 — 조명 {(poolLight != null ? poolLight.name + (created ? " (실행 때 만듦)" : "") : "없음")}, 천장 높이 {(ceilingY > 0f ? ceilingY : ceilingLightY):0.00}m (0이면 부위 위 {fallbackHeight:0.0}m)");
         }
 
-        // 힌트용 Spot Light를 스탠드 빛 자리에 만든다. 스탠드 빛(LightingDirector.lamp)은 위치만 읽고 세기·색은 건드리지 않는다
+        // 힌트용 Spot Light를 월드에 만든다 (위치·방향·각도는 켜질 때마다 부위에 맞춘다). 스탠드 빛은 건드리지 않는다
         Light CreatePoolLight()
         {
-            Transform anchor = lighting != null && lighting.lamp != null ? lighting.lamp.transform : lampHead;
-            if (anchor == null) return null;
-            var go = new GameObject("스탠드 힌트 빛 (Spot, 실행 때 생성)");
-            go.transform.SetParent(anchor.parent, false); // 작업대 높이(SYS-01)를 따라 움직이게 같은 부모 아래
-            go.transform.position = anchor.position;
+            var go = new GameObject("천장 힌트 스포트라이트 (Spot, 실행 때 생성)");
+            go.transform.position = Vector3.up * 2f;
+            go.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
             var l = go.AddComponent<Light>();
             l.type = LightType.Spot;
-            l.spotAngle = poolSpotAngle;
-            l.innerSpotAngle = poolSpotAngle * poolInnerRatio;
-            l.range = poolRange;
-            l.color = poolUseLampColor && lighting != null ? lighting.lampBaseColor : poolColor;
             l.shadows = LightShadows.None;
             l.intensity = 0f;
             l.enabled = false;
             return l;
         }
 
-        static Transform FindChild(Transform root, string name)
+        Transform NeedleBoard()
         {
-            if (root.name == name) return root;
-            foreach (Transform c in root)
+            if (needleBoard == null)
             {
-                var f = FindChild(c, name);
-                if (f != null) return f;
+                var go = GameObject.Find("바늘판");
+                if (go == null) go = GameObject.Find("바늘꽂이");
+                needleBoard = go != null ? go.transform : null;
             }
-            return null;
+            return needleBoard;
         }
 
-        // 막힘 지점별 1단계 대상. 비어 있으면 기본값 (1·2단계 인형 몸통, 5단계 바늘판)
-        Transform LampTargetFor(int step)
+        // 막힘 지점별로 비출 부위: 중심(월드)과 반지름. 곰 인형이 움직이면 따라간다 (1~3단계 몸통, 4단계 머리, 5단계 바늘판)
+        bool TryRegion(int step, out Vector3 center, out float radius)
         {
-            if (lampTargets != null && step >= 1 && step <= lampTargets.Length && lampTargets[step - 1] != null) return lampTargets[step - 1];
-            if ((step == 1 || step == 2) && repair != null && repair.bear != null) return repair.bear.transform;
-            if (step == 5)
-            {
-                if (needleBoard == null)
-                {
-                    var go = GameObject.Find("바늘판");
-                    if (go == null) go = GameObject.Find("바늘꽂이");
-                    needleBoard = go != null ? go.transform : null;
-                }
-                return needleBoard;
-            }
-            return null;
+            int i = step - 1;
+            center = Vector3.zero;
+            radius = regionRadius != null && i >= 0 && i < regionRadius.Length ? regionRadius[i] : 0.13f;
+            if (lampTargets != null && i >= 0 && i < lampTargets.Length && lampTargets[i] != null) { center = lampTargets[i].position; return true; }
+            if (step == 5) { var nb = NeedleBoard(); if (nb != null) { center = nb.position; return true; } }
+            var bear = repair != null ? repair.bear : null;
+            if (bear == null) return false;
+            Vector3 local = regionCenters != null && i >= 0 && i < regionCenters.Length ? regionCenters[i] : new Vector3(0f, 0.09f, 0.03f);
+            center = bear.transform.TransformPoint(local);
+            return true;
+        }
+
+        // 천장 높이에서 부위 바로 위로 놓고 곧게 내려 비춘다. 각도는 부위 반지름과 높이로, 세기는 높이²에 비례해 정한다
+        void PlaceSpot(int step, float level)
+        {
+            if (poolLight == null || !TryRegion(step, out var c, out var r)) return;
+            float topY = ceilingY > 0f ? ceilingY : ceilingLightY > 0f ? ceilingLightY : c.y + fallbackHeight;
+            topY = Mathf.Max(topY, c.y + 0.8f);
+            float h = topY - c.y;
+            var t = poolLight.transform;
+            t.position = new Vector3(c.x, topY, c.z);
+            t.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+            float ang = Mathf.Clamp(2f * Mathf.Atan(r * spotCoverMargin / h) * Mathf.Rad2Deg, 10f, 80f);
+            poolLight.spotAngle = ang;
+            poolLight.innerSpotAngle = ang * spotInnerRatio;
+            poolLight.range = h + r + 0.5f;
+            poolLight.intensity = spotBrightness * h * h * level;
         }
 
         string StuckPoint(int step) { return stuckPoints != null && step >= 1 && step <= stuckPoints.Length ? stuckPoints[step - 1] : $"{step}단계"; }
@@ -241,10 +250,8 @@ namespace Dokkaebi
             GameEvents.WrongOperation -= OnWrong;
             if (watchedBear != null) watchedBear.Grabbed -= OnBearGrabbed;
             watchedBear = null;
-            // 꺼질 때 스탠드를 원래대로 (돌아간 채 남지 않게)
-            lampRoutine = null;
-            lampAimedAt = null;
-            if (lampHead != null && lampHeadBaseSet) lampHead.localRotation = lampHeadBase;
+            // 꺼질 때 스포트라이트도 끈다
+            spotRoutine = null;
             if (poolLight != null) { poolLight.intensity = 0f; poolLight.enabled = false; }
         }
 
@@ -315,7 +322,7 @@ namespace Dokkaebi
         {
             SetLevel(0, why);
             if (lightDot != null) lightDot.SetActive(false);
-            ReleaseLamp();
+            ReleaseSpot();
         }
 
         static bool IsHintLine(DialogueLine l) { return l != null && !string.IsNullOrEmpty(l.id) && l.id.StartsWith("H"); }
@@ -386,120 +393,73 @@ namespace Dokkaebi
         void ShowLevel1(int step)
         {
             if (!useLampLevel1) { Nudge(step, TargetFor(step)); return; }
-            ResolveLamp();
-            if (lampHead == null && poolLight == null)
+            ResolveSpot();
+            if (poolLight == null)
             {
-                // 스탠드를 못 찾으면 힌트가 비지 않게 예전 움찔로
-                if (!lampMissingLogged) { lampMissingLogged = true; Debug.LogWarning($"[힌트] {ItemId}: 스탠드(SM_Lamp1/SM_Hanji)와 힌트용 Spot Light를 못 찾아 1단계를 인형 움찔로 대신함"); }
+                // 스포트라이트를 만들 수 없으면 힌트가 비지 않게 예전 움찔로
+                if (!lampMissingLogged) { lampMissingLogged = true; Debug.LogWarning($"[힌트] {ItemId}: 힌트용 Spot Light를 만들 수 없어 1단계를 인형 움찔로 대신함"); }
                 Nudge(step, TargetFor(step));
                 return;
             }
-            var target = LampTargetFor(step);
-            if (target == null) target = TargetFor(step); // 12/2: 대상 칸이 빈 단계(솜 넣기·단추 맞추기)도 1단계가 보이게 정답 위치를 비춘다
-            if (target == null)
+            if (!TryRegion(step, out _, out _))
             {
-                Debug.Log($"[힌트] {ItemId}: {step}단계({StuckPoint(step)}) 1단계 스탠드 대상이 비어 있음{(twitchWhenNoLampTarget ? " → 인형 움찔로 대신" : "")}");
+                Debug.Log($"[힌트] {ItemId}: {step}단계({StuckPoint(step)}) 비출 부위를 못 정함{(twitchWhenNoLampTarget ? " → 인형 움찔로 대신" : "")}");
                 if (twitchWhenNoLampTarget) Nudge(step, TargetFor(step));
                 return;
             }
-            if (lighting != null && lighting.InMemory) return; // 기억 연출 조명과 겹치지 않게
-            if (lampRoutine != null && lampAimedAt == target) return; // 같은 대상을 비추는 중이면 그대로 (반복은 끝난 뒤 다음 주기에)
-            if (lampRoutine != null) StopCoroutine(lampRoutine);
-            lampRoutine = StartCoroutine(LampCue(target));
+            if (lighting != null && lighting.InMemory) return;   // 기억 연출 조명과 겹치지 않게
+            if (spotRoutine != null && spotStep == step) return; // 같은 부위를 비추는 중이면 그대로 (반복은 끝난 뒤 다음 주기에)
+            if (spotRoutine != null) StopCoroutine(spotRoutine);
+            spotRoutine = StartCoroutine(SpotCue(step));
         }
 
-        // 1단계 한 번: 조준하며 서서히 켜짐(갓도 최대 lampMaxTurn도 기울임) → 유지 → 서서히 꺼짐(갓 복귀)
-        IEnumerator LampCue(Transform target)
+        // 1단계 한 번: 천장에서 부위로 서서히 켜짐 → 유지(인형이 움직이면 따라감) → 서서히 꺼짐
+        IEnumerator SpotCue(int step)
         {
-            lampAimedAt = target;
-            bool tilt = tiltLampHead && lampHead != null;
-            Quaternion from = Quaternion.identity, to = Quaternion.identity;
-            if (tilt)
-            {
-                if (!lampHeadBaseSet) { lampHeadBase = lampHead.localRotation; lampHeadBaseSet = true; }
-                Quaternion parentRot = lampHead.parent != null ? lampHead.parent.rotation : Quaternion.identity;
-                Quaternion baseWorld = parentRot * lampHeadBase;
-                Vector3 dir = target.position - lampHead.position;
-                Quaternion delta = dir.sqrMagnitude > 1e-6f ? Quaternion.FromToRotation(baseWorld * lampHeadAimAxis.normalized, dir.normalized) : Quaternion.identity;
-                float ang = Quaternion.Angle(Quaternion.identity, delta);
-                if (ang > lampMaxTurn && ang > 0.01f) delta = Quaternion.Slerp(Quaternion.identity, delta, lampMaxTurn / ang);
-                from = lampHead.localRotation;
-                to = Quaternion.Inverse(parentRot) * (delta * baseWorld);
-            }
-            float i0 = 0f;
-            if (poolLight != null)
-            {
-                poolLight.spotAngle = poolSpotAngle;
-                poolLight.innerSpotAngle = poolSpotAngle * poolInnerRatio;
-                poolLight.enabled = true;
-                i0 = poolLight.intensity;
-            }
-            Debug.Log($"[힌트] {ItemId}: 1단계 스포트라이트 → {target.name} (켜짐 {poolFadeIn:0.#}초 · 유지 {poolHold:0.#}초 · 꺼짐 {poolFadeOut:0.#}초)");
-
-            // 켜짐 (조준 + 갓 기울이기)
+            spotStep = step;
+            if (TryRegion(step, out var c, out var r))
+                Debug.Log($"[힌트] {ItemId}: 1단계 천장 스포트라이트 → {StuckPoint(step)} 부위 (반지름 {r:0.00}m, 켜짐 {poolFadeIn:0.#}초 · 유지 {poolHold:0.#}초 · 꺼짐 {poolFadeOut:0.#}초)");
+            poolLight.enabled = true;
             for (float t = 0f; t < poolFadeIn; t += Time.deltaTime)
             {
-                float k = Mathf.SmoothStep(0f, 1f, t / poolFadeIn);
-                if (tilt) lampHead.localRotation = Quaternion.Slerp(from, to, k);
-                AimPool(target, Mathf.Lerp(i0, poolIntensity, k));
+                PlaceSpot(step, Mathf.SmoothStep(0f, 1f, t / poolFadeIn));
                 yield return null;
             }
-            if (tilt) lampHead.localRotation = to;
-            // 유지 (대상이 움직이면 따라간다)
+            if (TryRegion(step, out var c2, out _)) Debug.Log($"[힌트 확인] 부위 중심 {c2} · 곰 {(repair.bear != null ? repair.bear.transform.position.ToString() : "없음")} · 조명 위치 {poolLight.transform.position} · 세기 {poolLight.intensity:0.0} · 각도 {poolLight.spotAngle:0}° · 범위 {poolLight.range:0.0}m");
             for (float t = 0f; t < poolHold; t += Time.deltaTime)
             {
-                AimPool(target, poolIntensity);
+                PlaceSpot(step, 1f);
                 yield return null;
             }
-            // 꺼짐 (갓 복귀)
             for (float t = 0f; t < poolFadeOut; t += Time.deltaTime)
             {
-                float k = Mathf.SmoothStep(0f, 1f, t / poolFadeOut);
-                if (tilt) lampHead.localRotation = Quaternion.Slerp(to, lampHeadBase, k);
-                AimPool(target, Mathf.Lerp(poolIntensity, 0f, k));
+                PlaceSpot(step, 1f - Mathf.SmoothStep(0f, 1f, t / poolFadeOut));
                 yield return null;
             }
-            if (tilt) lampHead.localRotation = lampHeadBase;
-            if (poolLight != null) { poolLight.intensity = 0f; poolLight.enabled = false; }
-            lampAimedAt = null;
-            lampRoutine = null;
+            poolLight.intensity = 0f;
+            poolLight.enabled = false;
+            spotRoutine = null;
         }
 
-        // 빛 웅덩이: 막힘 지점을 바라보게 하고 세기를 맞춘다
-        void AimPool(Transform target, float intensity)
+        // 힌트가 끝나면(상태 변화·기억 연출) 스포트라이트를 서서히 끈다
+        void ReleaseSpot()
         {
-            if (poolLight == null) return;
-            if (target != null)
-            {
-                Vector3 d = target.position - poolLight.transform.position;
-                if (d.sqrMagnitude > 1e-6f) poolLight.transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
-            }
-            poolLight.intensity = intensity;
+            if (spotRoutine == null) return;
+            StopCoroutine(spotRoutine);
+            spotRoutine = isActiveAndEnabled ? StartCoroutine(FadeOutSpot()) : null;
         }
 
-        // 힌트가 끝나면(상태 변화·기억 연출) 갓은 원래 방향으로, 빛 웅덩이는 꺼진다
-        void ReleaseLamp()
+        IEnumerator FadeOutSpot()
         {
-            if (lampAimedAt == null && lampRoutine == null) return;
-            lampAimedAt = null;
-            if (lampRoutine != null) StopCoroutine(lampRoutine);
-            lampRoutine = isActiveAndEnabled ? StartCoroutine(ReturnLamp()) : null;
-        }
-
-        IEnumerator ReturnLamp()
-        {
-            Quaternion from = lampHead != null ? lampHead.localRotation : Quaternion.identity;
             float i0 = poolLight != null ? poolLight.intensity : 0f;
-            for (float t = 0f; t < lampReturnTime; t += Time.deltaTime)
+            float dur = Mathf.Max(0.05f, poolFadeOut);
+            for (float t = 0f; t < dur; t += Time.deltaTime)
             {
-                float k = Mathf.SmoothStep(0f, 1f, t / lampReturnTime);
-                if (lampHead != null && lampHeadBaseSet) lampHead.localRotation = Quaternion.Slerp(from, lampHeadBase, k);
-                if (poolLight != null) poolLight.intensity = Mathf.Lerp(i0, 0f, k);
+                if (poolLight != null) poolLight.intensity = Mathf.Lerp(i0, 0f, Mathf.SmoothStep(0f, 1f, t / dur));
                 yield return null;
             }
-            if (lampHead != null && lampHeadBaseSet) lampHead.localRotation = lampHeadBase;
             if (poolLight != null) { poolLight.intensity = 0f; poolLight.enabled = false; }
-            lampRoutine = null;
+            spotRoutine = null;
         }
 
         // HNT-02: 곰 인형 전체가 정답 쪽(1~3단계 찢어진 배, 4단계 눈 자리, 5단계 다음 바늘구멍)으로 두 번 움찔.
