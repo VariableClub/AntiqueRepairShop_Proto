@@ -229,14 +229,14 @@ namespace Dokkaebi
         {
             bool on = s == NightState.S2_Repair;
             if (on && !running) { running = true; ResetTimer("수선 시작"); }
-            else if (!on && running) { running = false; ClearHints(); Debug.Log($"[힌트] {ItemId}: 타이머 정지 ({s})"); }
+            else if (!on && running) { running = false; ClearHints($"상태 {s}"); Debug.Log($"[힌트] {ItemId}: 타이머 정지 ({s})"); }
         }
 
         void OnMemory(string item)
         {
             if (item != ItemId) return;
             running = false;
-            ClearHints();
+            ClearHints("기억 연출 시작 (타이머 정지)");
         }
 
         // ---- 물건 상태가 바뀔 때만 처음부터 (부품 결합·단계 완료) ----
@@ -253,14 +253,24 @@ namespace Dokkaebi
 
         void ResetTimer(string why)
         {
-            Elapsed = 0f;
             if (Level > 0) Debug.Log($"[힌트] {ItemId}: {why} → 힌트 {Level}단계에서 처음부터");
-            ClearHints();
+            ClearHints(why); // 막힌 시간을 남기려고 Elapsed를 0으로 하기 전에 기록
+            Elapsed = 0f;
         }
 
-        void ClearHints()
+        // 힌트 단계가 바뀔 때마다 기록 (12/2, AlphaLog가 '['로 시작하는 로그를 시각과 함께 파일에 남긴다)
+        //  형식: [힌트 단계] 시각 · 물건 · 막힘 지점 · 단계 이전 → 이후 · 막힌 시간 · 이유
+        void SetLevel(int level, string why)
         {
-            Level = 0;
+            if (level == Level) return;
+            int step = repair != null ? repair.CurrentStep : 0;
+            Debug.Log($"[힌트 단계] {System.DateTime.Now:HH:mm:ss} · 물건 {ItemId} · 막힘 지점 {StuckPoint(step)} ({step}단계) · 힌트 {Level} → {level} · 막힘 {Elapsed:0.0}초 · {why}");
+            Level = level;
+        }
+
+        void ClearHints(string why = "힌트 끝")
+        {
+            SetLevel(0, why);
             if (lightDot != null) lightDot.SetActive(false);
             ReleaseLamp();
         }
@@ -274,7 +284,7 @@ namespace Dokkaebi
             if (!running || repair == null) return;
             int step = repair.CurrentStep;
             if (step < 1 || step > 5) return;
-            if (step != timedStep) { timedStep = step; Elapsed = 0f; ClearHints(); }
+            if (step != timedStep) { timedStep = step; ClearHints($"{step}단계 시작"); Elapsed = 0f; }
 
             Elapsed += Time.deltaTime;
             var times = IsDiscovery(step) ? discoveryTimes : normalTimes;
@@ -307,7 +317,7 @@ namespace Dokkaebi
 
         void Raise(int step, int level)
         {
-            Level = level;
+            SetLevel(level, "무진행 시간 도달");
             Debug.Log($"[힌트] {ItemId}: {step}단계 {Elapsed:0.#}초 무진행 → 힌트 {level}단계{(IsDiscovery(step) ? " (발견 단계)" : "")}");
             GameEvents.RaiseHint(ItemId, step, level);
             RepairRecord.MarkHint(ItemId, step, level);
