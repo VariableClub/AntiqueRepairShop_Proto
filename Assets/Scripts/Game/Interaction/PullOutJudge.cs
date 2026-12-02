@@ -11,7 +11,7 @@ namespace Dokkaebi
     //  - 부품은 물건 안 자리(origin)에 묶여 있다. 잡으면 손을 따라 천천히 빠져나오고(최대 slideSpeed),
     //    자리에서 10cm 이상 나오면 꺼냄 (13장 판정 시작값, Q-046·Q-047 부품 중심 기준)
     //  - 17장 '꺼내기는 부품을 일정 거리까지 제자리에 묶어 두고 손이 멀어지는 속도를 본다'
-    //  - 물건 기준 손 속도 1.0m/s부터 경고 진동, 1.5m/s 이상이 0.3초 이어지면 억지 (11장, Q-288)
+    //  - 물건 기준 손 속도 1.0m/s부터 경고 진동, 1.5m/s 이상이 0.12초 이어지면 억지 (11장, Q-288. 12/2 0.3초 → 0.12초, 꺼낸 직후 0.2초까지 판정)
     //  - 꺼내기 전에 놓으면 제자리로 돌아간다. 꺼낸 뒤에는 보통 부품처럼 움직인다
     [RequireComponent(typeof(Grabbable))]
     public class PullOutJudge : MonoBehaviour
@@ -25,7 +25,10 @@ namespace Dokkaebi
         public float slideSpeed = 0.3f;
         public float warnSpeed = 1.0f;
         public float damageSpeed = 1.5f;
-        public float damageHold = 0.3f;
+        [Tooltip("damageSpeed 이상이 이만큼 이어지면 억지 (초). 12/2: 이전 0.3초는 꺼냄(약 0.33초)보다 늦어 사실상 억지가 나지 않았다")]
+        public float damageHoldTime = 0.12f;
+        [Tooltip("꺼낸 직후에도 이 시간(초) 동안은 계속 판정한다 (홱 잡아채는 동작이 꺼냄 순간을 넘어 이어지므로)")]
+        public float postExtractJudge = 0.2f;
         public float speedWindow = 0.1f;
         public bool active;
         [Tooltip("묶여 있는 동안 충돌을 끌 물건 콜라이더 (몸통 안에 들어 있으므로)")]
@@ -126,7 +129,12 @@ namespace Dokkaebi
 
         void Update()
         {
-            if (Extracted || origin == null) return;
+            if (origin == null) return;
+            if (Extracted)
+            {
+                if (active && grab.IsHeld && Time.time - extractedAt < postExtractJudge) JudgeForce();
+                return;
+            }
 
             if (!grab.IsHeld)
             {
@@ -166,7 +174,7 @@ namespace Dokkaebi
             }
 
             overTime = speed >= damageSpeed ? overTime + Time.deltaTime : 0f;
-            if (overTime >= damageHold && now >= nextDamage)
+            if (overTime >= damageHoldTime && now >= nextDamage)
             {
                 nextDamage = now + 1f;
                 overTime = 0f;
@@ -180,9 +188,12 @@ namespace Dokkaebi
             }
         }
 
+        float extractedAt = -10f;
+
         public void Extract()
         {
             if (Extracted) return;
+            extractedAt = Time.time;
             Extracted = true;
             SetIgnore(false);
             xr.trackPosition = true;

@@ -195,6 +195,7 @@ Transform:
   - {fileID: 423941282}
   - {fileID: 720685279}
   - {fileID: 571887810}
+  - {fileID: 1247691268}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &37439213
@@ -7773,6 +7774,118 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1230099208}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1247691267
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1247691268}
+  - component: {fileID: 1247691271}
+  - component: {fileID: 1247691270}
+  - component: {fileID: 1247691269}
+  m_Layer: 0
+  m_Name: "\uCC9C\uC7A5"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 2147483647
+  m_IsActive: 1
+--- !u!4 &1247691268
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1247691267}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 2.425, z: 0.15}
+  m_LocalScale: {x: 2.85, y: 0.05, z: 2.65}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 34370146}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!23 &1247691269
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1247691267}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: d1c03143053f51e4da21c81888cd005f, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 1
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!65 &1247691270
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1247691267}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 1, z: 1}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!33 &1247691271
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1247691267}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &1250538258
 GameObject:
   m_ObjectHideFlags: 0
@@ -8710,6 +8823,12 @@ MonoBehaviour:
   spotMaxAlpha: 0.35
   doneFlashTime: 0.8
   spotColor: {r: 1, g: 0.9, b: 0.6, a: 1}
+  rattleMinInterval: 0.25
+  rattleAccelMax: 40
+  rattleVolume: {x: 0.6, y: 1}
+  rattlePitch: {x: 0.95, y: 1.1}
+  hintGlowAlpha: 0.25
+  hintGlowTime: 1.2
 --- !u!1 &1345619060
 GameObject:
   m_ObjectHideFlags: 0
@@ -12333,9 +12452,52 @@ MonoBehaviour:
   - 20
   - 30
   - 40
-  nudgeRepeat: 8
+  level1Repeat: 15
   lineRepeat: 20
   touchCooldown: 5
+  useLampLevel1: 1
+  poolLight: {fileID: 0}
+  createPoolLightIfMissing: 1
+  ceilingY: 0
+  fallbackHeight: 1.5
+  regionCenters:
+  - {x: 0, y: 0.09, z: 0.03}
+  - {x: 0, y: 0.09, z: 0.03}
+  - {x: 0, y: 0.09, z: 0.03}
+  - {x: 0, y: 0.21, z: 0.02}
+  - {x: 0, y: 0.09, z: 0.03}
+  regionRadius:
+  - 0.13
+  - 0.13
+  - 0.13
+  - 0.11
+  - 0.15
+  spotCoverMargin: 1.25
+  spotInnerRatio: 0.4
+  spotPower: 10
+  surroundDuringSpot: 0.55
+  poolUseLampColor: 1
+  poolColor: {r: 1, g: 0.82, b: 0.6, a: 1}
+  poolFadeIn: 1.5
+  poolHold: 5
+  poolFadeOut: 1.5
+  lampTargets:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  stuckPoints:
+  - "\uB2E8\uCD94 \uC704\uCE58"
+  - "\uB2E8\uCD94 \uC704\uCE58"
+  - "\uC19C \uB123\uAE30"
+  - "\uB2E8\uCD94 \uB9DE\uCD94\uAE30"
+  - "\uBC14\uB298 \uC21C\uC11C"
+  twitchWhenNoLampTarget: 0
+  autoRattleInterval: {x: 6, y: 8}
+  autoRattleShake: 0.4
+  autoRattleVolume: 0.6
+  dotTowardViewer: 0.03
   blinkPeriod: 0.7
   blinkOn: 0.55
 --- !u!4 &1903898536

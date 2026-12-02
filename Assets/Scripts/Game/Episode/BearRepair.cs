@@ -286,9 +286,13 @@ namespace Dokkaebi
         public void Complete(int step)
         {
             if (step != CurrentStep) return;
-            // 솜 채움 완료 후 접힌 쪽지 숨기기
-            if (step == 3 && notePull != null)
+            // 솜 채움 완료 후 쪽지 숨기기: 배 속(솜 넣는 자리)에 남아 있을 때만 솜에 덮인 것으로 보고 숨긴다.
+            // 12/2 실행 확인: 꺼내서 작업대에 둔 쪽지(편지)까지 솜과 함께 사라짐 → 배 밖에 있으면 그대로 둔다
+            if (step == 3 && notePull != null && notePull.gameObject.activeSelf && belly != null && belly.Contains(notePull.transform.position))
+            {
                 notePull.gameObject.SetActive(false);
+                Debug.Log("[쪽지] 배 속에 남아 있어 솜 채움과 함께 숨김");
+            }
             Debug.Log($"[단계 완료] {itemId}: {step}단계{(RepairRecord.IsStepDamaged(itemId, step) ? " (손상된 단계 → 기억 소리는 갈라진 소리로)" : "")}");
             if (view != null) view.OnStepCompleted(step);
             FlashDone(step);

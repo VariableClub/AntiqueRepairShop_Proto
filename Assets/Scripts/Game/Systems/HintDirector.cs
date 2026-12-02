@@ -23,7 +23,7 @@ namespace Dokkaebi
     //  - 1단계 천장 스포트라이트 (12/2 3차, 곰 인형): 스탠드 모델(갓)은 움직이지 않는다. 천장 높이에서 막힘 지점 부위로 Spot Light가 곧게 내려온다.
     //    비추는 범위는 눈·배 한 점이 아니라 부위 전체다: 단추 위치(1·2단계)·솜 넣기(3단계) = 몸통, 단추 맞추기(4단계) = 머리, 바늘 순서(5단계) = 바늘판.
     //    중심은 곰 인형 기준 로컬 좌표(regionCenters)라 인형을 들거나 옮겨도 따라가고, 스포트 각도는 부위 반지름과 천장 높이로 계산한다.
-    //    씬에 이름에 '힌트'가 든 Spot Light가 없으면 실행 때 월드에 하나 만든다(씬에 저장되지 않음). 스탠드 빛(LightingDirector.lamp)은 건드리지 않는다.
+    //    씬에 이름에 '힌트'가 든 Spot Light가 없으면 실행 때 월드에 하나 만든다(씬에 저장되지 않음). 켜져 있는 동안 스탠드·보조광·주변광을 surroundDuringSpot 비율까지 낮춘다 (LightingDirector.SetHintDim, 12/2).
     //    한 번의 1단계 = poolFadeIn초에 걸쳐 켜짐 → poolHold초 유지 → poolFadeOut초에 걸쳐 꺼짐. level1Repeat초마다 되풀이. 주변을 어둡게 하지 않는다.
     //    기억 연출 중(LightingDirector.InMemory)에는 하지 않는다. 빛 웅덩이는 크고 둥근 원이라 반환 선반 빛 윤곽(물건 모양)·3단계 빛 점(지름 1.4cm)과 모양이 다르다.
     // 시작값은 5주차 플레이테스트와 12월 힌트 타이밍 테스트(n=6, 기획서 7장)에서 조정한다.
@@ -75,8 +75,10 @@ namespace Dokkaebi
         [Range(1f, 2f)] public float spotCoverMargin = 1.25f;
         [Tooltip("안쪽 각도 비율 (작을수록 가장자리가 부드럽다)")]
         [Range(0f, 1f)] public float spotInnerRatio = 0.4f;
-        [Tooltip("부위 표면에 닿는 밝기 목표. 스포트 세기는 이 값 × 높이²로 정해 높이가 달라도 같게 보인다")]
-        public float spotBrightness = 3f;
+        [Tooltip("부위 표면에 닿는 밝기 목표. 스포트 세기는 이 값 × 높이²로 정해 높이가 달라도 같게 보인다 (12/2 Quest 확인: 3은 '조금 밝아짐' 정도라 올림)")]
+        public float spotPower = 10f;
+        [Tooltip("스포트라이트가 켜져 있는 동안 스탠드·천장 보조광·주변광을 이 비율까지 낮춰 부위가 도드라지게 한다 (1 = 낮추지 않음)")]
+        [Range(0.2f, 1f)] public float surroundDuringSpot = 0.55f;
         [Tooltip("스탠드 기본색을 따를지 (LightingDirector.lampBaseColor를 읽기만 한다). 끄면 poolColor")]
         public bool poolUseLampColor = true;
         public Color poolColor = new Color(1f, 0.82f, 0.6f);
@@ -227,7 +229,8 @@ namespace Dokkaebi
             poolLight.spotAngle = ang;
             poolLight.innerSpotAngle = ang * spotInnerRatio;
             poolLight.range = h + r + 0.5f;
-            poolLight.intensity = spotBrightness * h * h * level;
+            poolLight.intensity = spotPower * h * h * level;
+            if (lighting != null) lighting.SetHintDim(level, surroundDuringSpot);
         }
 
         string StuckPoint(int step) { return stuckPoints != null && step >= 1 && step <= stuckPoints.Length ? stuckPoints[step - 1] : $"{step}단계"; }
@@ -253,6 +256,7 @@ namespace Dokkaebi
             // 꺼질 때 스포트라이트도 끈다
             spotRoutine = null;
             if (poolLight != null) { poolLight.intensity = 0f; poolLight.enabled = false; }
+            if (lighting != null) lighting.SetHintDim(0f, surroundDuringSpot);
         }
 
         // ---- 만질 때 이미 나온 힌트를 다시 (11/25) ----
@@ -425,7 +429,6 @@ namespace Dokkaebi
                 PlaceSpot(step, Mathf.SmoothStep(0f, 1f, t / poolFadeIn));
                 yield return null;
             }
-            if (TryRegion(step, out var c2, out _)) Debug.Log($"[힌트 확인] 부위 중심 {c2} · 곰 {(repair.bear != null ? repair.bear.transform.position.ToString() : "없음")} · 조명 위치 {poolLight.transform.position} · 세기 {poolLight.intensity:0.0} · 각도 {poolLight.spotAngle:0}° · 범위 {poolLight.range:0.0}m");
             for (float t = 0f; t < poolHold; t += Time.deltaTime)
             {
                 PlaceSpot(step, 1f);
@@ -438,6 +441,7 @@ namespace Dokkaebi
             }
             poolLight.intensity = 0f;
             poolLight.enabled = false;
+            if (lighting != null) lighting.SetHintDim(0f, surroundDuringSpot);
             spotRoutine = null;
         }
 
@@ -455,10 +459,13 @@ namespace Dokkaebi
             float dur = Mathf.Max(0.05f, poolFadeOut);
             for (float t = 0f; t < dur; t += Time.deltaTime)
             {
-                if (poolLight != null) poolLight.intensity = Mathf.Lerp(i0, 0f, Mathf.SmoothStep(0f, 1f, t / dur));
+                float k = 1f - Mathf.SmoothStep(0f, 1f, t / dur);
+                if (poolLight != null) poolLight.intensity = i0 * k;
+                if (lighting != null) lighting.SetHintDim(Mathf.Min(lighting.HintDim, k), surroundDuringSpot);
                 yield return null;
             }
             if (poolLight != null) { poolLight.intensity = 0f; poolLight.enabled = false; }
+            if (lighting != null) lighting.SetHintDim(0f, surroundDuringSpot);
             spotRoutine = null;
         }
 

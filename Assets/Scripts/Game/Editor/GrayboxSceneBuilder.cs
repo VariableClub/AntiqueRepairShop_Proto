@@ -281,6 +281,29 @@ namespace Dokkaebi.EditorTools
             Prim(PrimitiveType.Cube, "정면 출입문", env, new Vector3(0.55f, 1.0f, 1.42f), new Vector3(0.9f, 2.0f, 0.04f), Mat("문", new Color(0.33f, 0.22f, 0.14f)), false);
             Prim(PrimitiveType.Sphere, "출입문 종", env, new Vector3(0.55f, 2.08f, 1.38f), Vector3.one * 0.06f, Mat("금속", new Color(0.75f, 0.62f, 0.3f)), false);
             Prim(PrimitiveType.Cube, "뒤쪽 작은 창", env, new Vector3(0f, 1.45f, -1.12f), new Vector3(0.6f, 0.45f, 0.03f), Mat("창", new Color(0.12f, 0.16f, 0.25f)), false);
+            BuildCeiling(env);
+        }
+
+        // 천장 (12/2 빌드 영상: 고개를 들면 하늘이 보이고, 던진 곰 인형이 벽 위로 날아감).
+        // 벽 위(높이 2.4m)를 덮는다. 충돌체를 남겨 던진 물건이 방 안에 머물게 한다. 힌트 스포트라이트는 이 바로 아래(2.3m)에서 나온다
+        static void BuildCeiling(Transform env)
+        {
+            Prim(PrimitiveType.Cube, "천장", env, new Vector3(0f, 2.425f, 0.15f), new Vector3(2.85f, 0.05f, 2.65f), Mat("천장", new Color(0.22f, 0.2f, 0.18f)), true);
+        }
+
+        // 이미 만든 씬에 천장만 더한다 (씬을 다시 만들지 않고). Game_Logic 씬을 연 상태에서 실행
+        [MenuItem("도깨비/열린 씬에 천장 추가 (12월 2일)")]
+        public static void AddCeilingToOpenScene()
+        {
+            var env = GameObject.Find("공간 (회색 박스)");
+            if (env == null) { Debug.LogWarning("[천장 추가] '공간 (회색 박스)'를 찾지 못함. Game_Logic 씬을 열고 다시 실행"); return; }
+            if (env.transform.Find("천장") != null) { Debug.Log("[천장 추가] 이미 천장이 있음"); return; }
+            mats.Clear();
+            EnsureFolder(MatDir);
+            BuildCeiling(env.transform);
+            EditorSceneManager.MarkSceneDirty(env.scene);
+            EditorSceneManager.SaveScene(env.scene);
+            Debug.Log($"[천장 추가] {env.scene.path}에 천장 추가 후 저장");
         }
 
         static Transform BuildTable(Transform env, out Light lamp, out Renderer lampShade, out Transform calendar, out GameObject[] calendarMarks)
@@ -1704,7 +1727,7 @@ namespace Dokkaebi.EditorTools
             ("H01", Speaker.Dokkaebi, "배 속에서 뭔가 달그락거려…", "BEAR_HINT_001. 1단계(살피기) 힌트 2단계 (HNT-03)"),
             ("N01", Speaker.System, "오늘도 데리러 갈게.", "BEAR_NOTE_001. 쪽지 손글씨 (대사창 없음, Note_N01.png)"),
             ("H02", Speaker.Dokkaebi, "한 땀씩… 차례대로.", "BEAR_HINT_002. 5단계(봉합) 힌트 2단계 (HNT-03)"),
-            ("P01", Speaker.Protagonist, "이상하네…/처음 보는 기억인데, 어딘가 익숙해.", "PLAYER_001. 기억 끝·조명 복귀 → 도깨비 재등장"),
+            ("P01", Speaker.Protagonist, "이상하네…/모르는 아이의 기억인데, 자꾸 마음이 쓰여.", "PLAYER_001. 기억 끝·조명 복귀 → 도깨비 재등장. 12/2 수정안(남의 기억임을 분명히, 이전: 처음 보는 기억인데, 어딘가 익숙해): 대본 확정 필요"),
             // BEAR_002는 순번 2("고마워.")와 3 사이에 인사(Bow)가 있어 두 줄로 나눈다 (NPC-03, 6주차). 대본 ID는 하나
             ("D02", Speaker.Dokkaebi, "……기다리던 건 그 아이였구나./고마워.", "BEAR_002 순번 1~2. 도깨비 재등장 → 대사 끝 → 인사(Bow)"),
             ("D03", Speaker.Dokkaebi, "이제 그 아이한테 돌아가고 싶어.", "BEAR_002 순번 3. 인사 끝 → 대사 끝 → 곰 인형으로 → 반환 선반 빛 윤곽 (D144: 뒤쪽 작은 창 앞)"),

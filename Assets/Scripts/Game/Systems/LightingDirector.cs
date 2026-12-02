@@ -35,10 +35,23 @@ namespace Dokkaebi
         readonly List<float> othersBase = new List<float>();
         Coroutine running;
         float lampLevel = 1f;      // 0 = 꺼짐
+        float hintDim = 0f;        // 힌트 1단계 스포트라이트가 켜진 정도 (0~1, HintDirector가 정함)
+        float hintDimTo = 0.55f;   // 그때 낮출 비율
         float othersLevel = 1f;    // 기억 장면 때 0
         Color lampColor;
 
         public bool InMemory { get; private set; }
+        public float HintDim => hintDim;
+
+        // 힌트 1단계(천장 스포트라이트) 동안 주변을 낮춰 비추는 부위를 도드라지게 한다 (12/2).
+        // level 0 = 원래 밝기, 1 = 스탠드·보조광·주변광 × scale. 스탠드 갓 빛(발광)은 그대로 둔다
+        public void SetHintDim(float level, float scale)
+        {
+            float l = Mathf.Clamp01(level), sc = Mathf.Clamp01(scale);
+            if (Mathf.Approximately(l, hintDim) && Mathf.Approximately(sc, hintDimTo)) return;
+            hintDim = l; hintDimTo = sc;
+            Apply();
+        }
 
         void Awake()
         {
@@ -53,7 +66,7 @@ namespace Dokkaebi
             if (lamp != null)
             {
                 lamp.color = lampColor;
-                lamp.intensity = lampBaseIntensity * lampLevel;
+                lamp.intensity = lampBaseIntensity * lampLevel * Mathf.Lerp(1f, hintDimTo, hintDim);
                 lamp.enabled = lampLevel > 0.001f;
             }
             if (lampShade != null && lampShade.material.HasProperty("_EmissionColor"))
@@ -61,10 +74,11 @@ namespace Dokkaebi
                 lampShade.material.EnableKeyword("_EMISSION");
                 lampShade.material.SetColor("_EmissionColor", lampColor * (0.8f * lampLevel));
             }
-            float k = othersLevel * spaceLevel;
+            float dim = Mathf.Lerp(1f, hintDimTo, hintDim);
+            float k = othersLevel * spaceLevel * dim;
             for (int i = 0; i < others.Count; i++)
                 if (others[i] != null) others[i].intensity = othersBase[i] * k;
-            RenderSettings.ambientLight = Color.Lerp(ambientMemory, ambientBase * spaceLevel, othersLevel);
+            RenderSettings.ambientLight = Color.Lerp(ambientMemory, ambientBase * spaceLevel, othersLevel) * dim;
         }
 
         // ---- 앱 시작 (EP0-01) ----

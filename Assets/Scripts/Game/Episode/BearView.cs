@@ -52,6 +52,16 @@ namespace Dokkaebi
 
         public string StateName { get; private set; } = "S0";
 
+        [Header("손상 결과 크게 보이기 (12/2 실행 확인: 헤드셋·영상에서 거의 안 보임)")]
+        [Tooltip("손상 C(3단계): 눈 자리 표시가 옮겨 가는 거리 (m, 물건 기준 x·y)")]
+        public Vector2 eyeMarkShift = new Vector2(0.012f, -0.01f);
+        [Tooltip("손상 C(3단계): 찢어진 틈 밖으로 삐져나온 솜 뭉치 크기 (m). 0이면 만들지 않는다")]
+        public float cottonLumpSize = 0.022f;
+        [Tooltip("손상 B(4단계): 금 굵기 배율")]
+        public float crackWidthScale = 2.5f;
+
+        GameObject cottonLump;
+        bool crackEnlarged;
         float pulse;
         Vector3 patchBaseScale = Vector3.one;
         Vector3 patchOriginal;
@@ -199,6 +209,7 @@ namespace Dokkaebi
                         if (modelBefore != null) modelBefore.SetActive(false);
                         modelAfter.SetActive(true);
                         if (bellyFill != null) bellyFill.gameObject.SetActive(false);
+                        if (cottonLump != null) cottonLump.SetActive(false); // 배가 닫힌 모델에서는 감춘다
                     }
 
                     SetState("S5 완성");
@@ -217,17 +228,54 @@ namespace Dokkaebi
                     if (tearLarge != null) tearLarge.SetActive(true);
                     break;
                 case 3:
-                    if (eyeMarkRoot != null)
-                    {
-                        eyeMarkRoot.localRotation = Quaternion.Euler(0f, 0f, 25f) * eyeMarkRoot.localRotation;
-                        eyeMarkRoot.localPosition += new Vector3(0.008f, -0.006f, 0f);
-                    }
+                    // 이전에는 둥근 표시를 축 방향으로 돌려(안 보임) 8mm만 옮겼다 → 더 옮기고, 틈 밖으로 솜 뭉치가 삐져나오게 한다
+                    if (eyeMarkRoot != null) eyeMarkRoot.localPosition += new Vector3(eyeMarkShift.x, eyeMarkShift.y, 0f);
+                    MakeCottonLump();
                     break;
                 case 4:
-                    if (buttonCrack != null) buttonCrack.SetActive(true);
+                    if (buttonCrack != null) { buttonCrack.SetActive(true); EnlargeCrack(); }
                     break;
             }
             Debug.Log($"[상태] {itemId}: {StateName}, 손상 [{DamageLetters()}]");
+        }
+
+        // 손상 C: 찢어진 틈(솜 채움 자리) 바깥으로 뭉친 솜 세 덩이
+        void MakeCottonLump()
+        {
+            if (cottonLump != null || cottonLumpSize <= 0f || bellyFill == null) return;
+            var mr = bellyFill.GetComponent<Renderer>();
+            cottonLump = new GameObject("손상 C - 뭉쳐 삐져나온 솜");
+            cottonLump.transform.SetParent(bellyFill.parent, false);
+            Vector3 outward = bellyFill.forward; // 솜 채움은 배 바깥(찢어진 면의 법선)을 앞으로 둔다
+            Vector3 up = bellyFill.parent != null ? bellyFill.parent.up : Vector3.up;
+            cottonLump.transform.position = bellyFill.position + outward * cottonLumpSize * 0.5f + up * cottonLumpSize * 0.6f;
+            Vector3[] offs = { Vector3.zero, new Vector3(0.6f, -0.35f, 0.1f), new Vector3(-0.5f, -0.45f, 0.05f) };
+            float[] sizes = { 1f, 0.7f, 0.6f };
+            for (int i = 0; i < offs.Length; i++)
+            {
+                var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Destroy(ball.GetComponent<Collider>());
+                ball.name = $"솜 뭉치 {i + 1}";
+                ball.transform.SetParent(cottonLump.transform, false);
+                ball.transform.localPosition = offs[i] * cottonLumpSize;
+                ball.transform.localScale = Vector3.one * cottonLumpSize * sizes[i];
+                if (mr != null) ball.GetComponent<Renderer>().sharedMaterial = mr.sharedMaterial;
+            }
+        }
+
+        // 손상 B: 금을 굵게 하고 엇갈린 금을 하나 더
+        void EnlargeCrack()
+        {
+            if (crackEnlarged || buttonCrack == null) return;
+            crackEnlarged = true;
+            var t = buttonCrack.transform;
+            var s = t.localScale;
+            t.localScale = new Vector3(s.x, s.y * 2f, s.z * crackWidthScale);
+            var second = Instantiate(buttonCrack, t.parent);
+            second.name = buttonCrack.name + " 2";
+            second.transform.localPosition = t.localPosition;
+            second.transform.localRotation = Quaternion.Euler(0f, -70f, 0f) * t.localRotation;
+            second.transform.localScale = new Vector3(s.x * 0.7f, s.y * 2f, s.z * crackWidthScale);
         }
 
         void SetState(string s)
