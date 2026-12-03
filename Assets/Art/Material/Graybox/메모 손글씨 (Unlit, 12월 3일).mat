@@ -44,8 +44,8 @@ Material:
         m_Offset: {x: 0.061848957, y: 0.22005208}
     - _MainTex:
         m_Texture: {fileID: 2800000, guid: aa45445e4a93411390ef82f2cee4ca26, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+        m_Scale: {x: 0.8697917, y: 0.6067708}
+        m_Offset: {x: 0.061848957, y: 0.22005208}
     m_Ints: []
     m_Floats:
     - _AddPrecomputedVelocity: 0
