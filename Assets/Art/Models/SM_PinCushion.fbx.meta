@@ -1,9 +1,19 @@
 fileFormatVersion: 2
-guid: 9cae3ca85c6416340bce15ea8208dea2
+guid: 74eb887195cea844dae14df81c3b5f6e
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_PinCushion
+    second: {fileID: 2100000, guid: 2c3423f703a2cc84a88d792816aa45fe, type: 2}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: T_PinCushion
+    second: {fileID: 2800000, guid: 200a209a1adad6f41bbf1a2807ac824d, type: 3}
   materials:
     materialImportMode: 2
     materialName: 0
