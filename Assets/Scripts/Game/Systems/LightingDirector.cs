@@ -42,6 +42,9 @@ namespace Dokkaebi
 
         public bool InMemory { get; private set; }
         public float HintDim => hintDim;
+        // 조명을 받지 않는 재질(할머니 메모 등)이 방 밝기를 따라가게 넘겨 주는 값 (12/3).
+        //  평소 1, 힌트 스포트라이트 중 0.55, 기억 중 약 0.05(스탠드 감정 색만), 암전 0. 스탠드만 켜진 순간은 스탠드 몫(0.25)
+        public float SceneLevel { get; private set; } = 1f;
 
         // 힌트 1단계(천장 스포트라이트) 동안 주변을 낮춰 비추는 부위를 도드라지게 한다 (12/2).
         // level 0 = 원래 밝기, 1 = 스탠드·보조광·주변광 × scale. 스탠드 갓 빛(발광)은 그대로 둔다
@@ -79,6 +82,7 @@ namespace Dokkaebi
             for (int i = 0; i < others.Count; i++)
                 if (others[i] != null) others[i].intensity = othersBase[i] * k;
             RenderSettings.ambientLight = Color.Lerp(ambientMemory, ambientBase * spaceLevel, othersLevel) * dim;
+            SceneLevel = Mathf.Max(othersLevel * dim, lampLevel * 0.25f * dim);
         }
 
         // ---- 앱 시작 (EP0-01) ----

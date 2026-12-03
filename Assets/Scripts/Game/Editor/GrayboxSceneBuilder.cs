@@ -503,6 +503,7 @@ namespace Dokkaebi.EditorTools
             seat.position = new Vector3(0f, top, -0.70f);
             var zone = zoneGo.AddComponent<PlaceZone>();
             zone.seat = seat;
+            zone.tolerance = ReturnTolerance;
             // 빛 윤곽: 수선 후 곰 인형 모델 모양 (없으면 캡슐). 앉은 곰이 플레이어(+z) 쪽을 본다
             var glowMat = TransparentMat("빛 윤곽", new Color(1f, 0.92f, 0.6f, 0.35f));
             GameObject outline = null;
@@ -641,9 +642,10 @@ namespace Dokkaebi.EditorTools
             memoGo.transform.SetParent(hinge, false);
             memoGo.transform.localPosition = new Vector3(0f, -0.001f, -0.06f);
             memoGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f); // 닫혀 있을 때 아래를 보고, 열리면 플레이어 쪽을 본다
-            var memoTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HandDir}/Memo_Grandma_Prologue.png");
-            NoCol(Child(PrimitiveType.Quad, "종이 (UI-04 손글씨)", memoGo.transform, Vector3.zero, Quaternion.identity, new Vector3(0.18f, 0.09f, 1f),
-                memoTex != null ? TexturedMat("메모 손글씨", memoTex, Vector2.one, Vector2.zero) : Mat("메모 종이", new Color(0.92f, 0.88f, 0.78f))));
+            var memoTex = AssetDatabase.LoadAssetAtPath<Texture2D>(MemoTexPath);
+            var memoPaper = NoCol(Child(PrimitiveType.Quad, "종이 (UI-04 손글씨)", memoGo.transform, Vector3.zero, Quaternion.identity, MemoPaperSize,
+                memoTex != null ? MemoMat(memoTex) : Mat("메모 종이", new Color(0.92f, 0.88f, 0.78f))));
+            if (memoTex != null) memoPaper.AddComponent<LightFollowTint>().baseTint = MemoTint;
             if (memoTex == null)
             {
                 var memoText = Text("메모 글씨 (임시 글자, 손글씨 텍스처 없음)", memoGo.transform, new Vector3(0f, 0f, -0.001f), "물건이 망가져도,\n기억까지 사라지는 건 아니란다.", 0.012f, new Color(0.2f, 0.15f, 0.1f));
@@ -653,7 +655,7 @@ namespace Dokkaebi.EditorTools
                 memoText.fontSizeMin = memoText.fontSize * 0.4f;
                 memoText.enableAutoSizing = true;
             }
-            var glow = NoCol(Child(PrimitiveType.Quad, "메모 은은한 빛 (10초 안 볼 때)", memoGo.transform, new Vector3(0f, 0f, 0.001f), Quaternion.identity, new Vector3(0.2f, 0.11f, 1f), TransparentMat("메모 빛", new Color(1f, 0.9f, 0.5f, 0.35f))));
+            var glow = BuildMemoGlowFrame(memoGo.transform);
             var gaze = memoGo.AddComponent<GazeTarget>();
 
             var pc = root.gameObject.AddComponent<PrologueController>();
@@ -661,7 +663,7 @@ namespace Dokkaebi.EditorTools
             pc.slotGlows = slotGlows;
             pc.toolGlows = toolGlows;
             pc.lid = hinge;
-            pc.lidOpenEuler = new Vector3(100f, 0f, 0f); // 앞쪽 가장자리가 위·뒤로 들린다
+            pc.lidOpenEuler = MemoLidOpen; // 앞쪽 가장자리가 위·뒤로 들린다
             pc.memo = gaze;
             pc.memoGlow = glow;
             return pc;
@@ -685,6 +687,26 @@ namespace Dokkaebi.EditorTools
         static readonly Vector3 BearButtonPosFallback = new Vector3(-0.004f, 0.041f, 0.040f); // 모델 안 단추 자리
         static readonly Vector3 BearNotePosFallback = new Vector3(-0.009f, 0.089f, 0.019f);   // 모델 안 쪽지 자리
         const float BearDepthHalf = 0.084f; // 등까지 거리 (눕혔을 때 매트 위로 띄울 높이)
+        // 놓이는 자리 (12/3 반대 방향): 기준점(발)이 z 0.45, 머리가 +z 쪽으로 0.75까지 → 매트(z 0.40~0.80) 안
+        static Vector3 BearSpawnPos => new Vector3(0f, H + BearDepthHalf + 0.006f, 0.45f);
+        static readonly Quaternion BearSpawnRot = Quaternion.Euler(-90f, 180f, 0f);
+        // 12/3 교수님 피드백 2: 배가 터진 틈으로 단추 일부·쪽지 끝이 보이게 한다 (곰 인형 기준점 기준)
+        //  - 단추: 찢어진 곳 아래쪽, 가운데가 배 표면 높이. 납작한 면이 바깥을 보고 35° 기울어 위 가장자리가 틈 밖으로 조금 나온다
+        //  - 쪽지: 찢어진 곳 위쪽, 가운데가 표면 4mm 안. 종이 면이 배와 거의 나란하되 35° 들려 한쪽 끝이 1cm 남짓 밖으로 나온다
+        //    (처음엔 종이를 배와 수직으로 세웠으나 위에서 보면 선으로만 보여 12/3 같은 날 바꿈)
+        static Vector3 BearTearUp => Vector3.Cross(BearTearNormal, Vector3.right).normalized; // 배 표면을 따라 머리 쪽 (0, 0.96, -0.28)
+        static Vector3 PeekButtonPos => BearTearPos - BearTearUp * 0.016f;
+        static Quaternion PeekButtonRot => Quaternion.AngleAxis(35f, Vector3.right) * Quaternion.FromToRotation(Vector3.up, BearTearNormal);
+        static Vector3 PeekNotePos => BearTearPos + BearTearUp * 0.020f - BearTearNormal * 0.004f;
+        static Quaternion PeekNoteRot => Quaternion.AngleAxis(-35f, Vector3.right) * Quaternion.FromToRotation(Vector3.up, BearTearNormal);
+
+        static void ApplyPeek(Transform origin, Transform part, Vector3 localPos, Quaternion localRot)
+        {
+            if (origin == null) return;
+            origin.localPosition = localPos;
+            origin.localRotation = localRot;
+            if (part != null) part.SetPositionAndRotation(origin.position, origin.rotation);
+        }
         // 쪽지 충돌 두께. 보이는 종이(1mm)보다 두껍게 잡아 작업대에 파고들지 않게 한다 (작업대 위 약 5mm 뜸, 11/19)
         const float NoteColliderThickness = 0.012f;
 
@@ -699,10 +721,11 @@ namespace Dokkaebi.EditorTools
             var buttonMat = Mat("단추", new Color(0.18f, 0.1f, 0.06f));
             var paper = Mat("메모 종이", new Color(0.92f, 0.88f, 0.78f));
 
-            // 배가 위로 오게 눕힌다 (레벨 명세 4장). 기준점은 발 쪽 아래, 머리는 플레이어 쪽. 등이 매트에 닿게 띄운다
+            // 배가 위로 오게 눕힌다 (레벨 명세 4장). 등이 매트에 닿게 띄운다.
+            // 12/3 교수님 피드백 4: 반대 방향으로. 발이 플레이어 쪽, 머리가 도깨비 쪽이라 플레이어가 보기에 얼굴이 바로 선다
             spawn = new GameObject("곰 인형 놓이는 자리 (매트)").transform;
             spawn.SetParent(table, false);
-            spawn.SetPositionAndRotation(new Vector3(0f, H + BearDepthHalf + 0.006f, 0.74f), Quaternion.Euler(-90f, 0f, 0f));
+            spawn.SetPositionAndRotation(BearSpawnPos, BearSpawnRot);
 
             var bearT = NewGrabbable("곰 인형 (EP1-01)", set, spawn.position, spawn.rotation, "bear", GrabCategory.Item, 1.5f);
             var body = bearT.GetComponent<Rigidbody>();
@@ -829,6 +852,8 @@ namespace Dokkaebi.EditorTools
             buttonPull.container = bearT.GetComponent<XRGrabInteractable>();
 
             var note = AdoptPart(noteMesh, "접힌 쪽지", "배 속 쪽지 자리", set, bearT, BearNotePosFallback, Vector3.right, "note", 0.01f, out noteOrigin);
+            ApplyPeek(buttonOrigin, button, PeekButtonPos, PeekButtonRot); // 12/3 피드백 2
+            ApplyPeek(noteOrigin, note, PeekNotePos, PeekNoteRot);
             GameObject folded;
             if (noteMesh != null) { folded = noteMesh.gameObject; Paint(folded, paper); }
             else folded = NoCol(Child(PrimitiveType.Cube, "쪽지 (접힘)", note, Vector3.zero, Quaternion.identity, new Vector3(0.06f, 0.006f, 0.06f), paper));
@@ -1249,6 +1274,150 @@ namespace Dokkaebi.EditorTools
             else m.shader = shader;
             EditorUtility.SetDirty(m);
             return m;
+        }
+
+        // ---- 12/3 교수님 피드백 5: 할머니 메모 가독성 ----
+        //  - 종이를 18×9 → 20×10cm (뚜껑 22×12cm 안). 손글씨는 원본 텍스처 그대로
+        //    (같은 날 1차로 세 줄 재배치·획 굵게 한 텍스처를 썼으나 '글씨체가 이상해짐' 실기 확인으로 되돌림)
+        //  - 조명을 받지 않는 재질(Unlit)로 스탠드 반사·그늘에 묻히지 않게 하고, 밝기는 LightFollowTint가 방 조명(SceneLevel)을 따라간다
+        //    (1차에서는 고정 밝기라 '너무 밝고 기억 연출 때도 밝음' 실기 확인)
+        //  - 뚜껑을 100° → 117° 열어, 선 자리(눈 높이 H+0.55, 메모에서 약 0.9m 앞)를 향해 종이가 27° 위를 본다
+        //  - 10초 안 볼 때 빛: 종이 뒤에 겹친 큰 판(깜빡임, 투박함) → 종이 바깥 얇은 테두리 3mm
+        static string MemoTexPath => $"{HandDir}/Memo_Grandma_Prologue.png";
+        static readonly Vector3 MemoPaperSize = new Vector3(0.215f, 0.075f, 1f); // 12/4: 20×10 → 21.5×7.5cm (뚜껑 폭 22cm가 한계)
+        // 12/4 '조금만 멀어져도 안 보임': 글씨 모양은 그대로 두고 텍스처 둘레 빈 여백을 잘라(재질 tiling/offset) 같은 손글씨를 약 1.25배로.
+        //  원본 1536×768에서 글씨는 x 139~1387, y 204~528 → x 95~1431, y 133~599(종이 비율 2.87:1)만 보이게 한다
+        static readonly Vector2 MemoUvScale = new Vector2(1336f / 1536f, 466f / 768f);
+        static readonly Vector2 MemoUvOffset = new Vector2(95f / 1536f, (768f - 599f) / 768f);
+        static readonly Vector3 MemoLidOpen = new Vector3(117f, 0f, 0f);
+        static readonly Color MemoTint = Color.white; // 평소 밝기 = 손글씨 텍스처 색 그대로. 0.72는 리니어 색 공간에서 곱해져 종이가 혼자 어둡고 흐리게 보였음 (12/3 실기 확인)
+        const float MemoGlowGap = 0.002f, MemoGlowWidth = 0.003f;
+        const string MemoGlowName = "메모 빛 테두리 (10초 안 볼 때)";
+
+        static GameObject BuildMemoGlowFrame(Transform memo)
+        {
+            var root = new GameObject(MemoGlowName);
+            root.transform.SetParent(memo, false);
+            var mat = TransparentMat("메모 빛 테두리", new Color(1f, 0.88f, 0.55f, 0.55f));
+            float hw = MemoPaperSize.x / 2f + MemoGlowGap + MemoGlowWidth / 2f, hh = MemoPaperSize.y / 2f + MemoGlowGap + MemoGlowWidth / 2f;
+            float lenX = MemoPaperSize.x + 2f * (MemoGlowGap + MemoGlowWidth), lenY = MemoPaperSize.y + 2f * MemoGlowGap;
+            NoCol(Child(PrimitiveType.Quad, "위", root.transform, new Vector3(0f, hh, 0f), Quaternion.identity, new Vector3(lenX, MemoGlowWidth, 1f), mat));
+            NoCol(Child(PrimitiveType.Quad, "아래", root.transform, new Vector3(0f, -hh, 0f), Quaternion.identity, new Vector3(lenX, MemoGlowWidth, 1f), mat));
+            NoCol(Child(PrimitiveType.Quad, "왼쪽", root.transform, new Vector3(-hw, 0f, 0f), Quaternion.identity, new Vector3(MemoGlowWidth, lenY, 1f), mat));
+            NoCol(Child(PrimitiveType.Quad, "오른쪽", root.transform, new Vector3(hw, 0f, 0f), Quaternion.identity, new Vector3(MemoGlowWidth, lenY, 1f), mat));
+            root.SetActive(false);
+            return root;
+        }
+
+        static Material MemoMat(Texture2D tex)
+        {
+            const string name = "메모 손글씨 (Unlit, 12월 3일)";
+            if (mats.TryGetValue(name, out var cached)) return cached;
+            string path = $"{MatDir}/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (m == null) { m = new Material(shader); AssetDatabase.CreateAsset(m, path); }
+            else m.shader = shader;
+            m.SetTexture("_BaseMap", tex);
+            m.mainTexture = tex;
+            m.SetTextureScale("_BaseMap", MemoUvScale);
+            m.SetTextureOffset("_BaseMap", MemoUvOffset);
+            m.SetColor("_BaseColor", MemoTint);
+            EditorUtility.SetDirty(m);
+            mats[name] = m;
+            return m;
+        }
+
+        // 이미 만든 씬에 12/3 교수님 피드백(2·4·5·6)과 같은 날 실기 확인(반환 범위)을 반영한다 (씬을 다시 만들지 않고). Game_Logic 씬을 연 상태에서 실행
+        const float ReturnTolerance = 0.20f; // 반환 판정: 곰 인형 무게중심이 판정점에서 이 거리 안 (10cm는 '선반이 뱉는다' 12/3 실기 확인 → 선반 판 50×25cm 전체)
+        const string M01Text = "……이건 그 아이의 기억이야./나를 꼭 안고, 누군가를 기다리던 아이.";
+        const string M01Note = "가안(12/3, 교수님 피드백 6: 기억 첫 순간에 누구의 기억인지). 숨 쉬는 곰 인형 옆 → 대사 끝 → 기억 영상. 신주연 대본 확정 필요";
+        static void SetM01(DialogueTable t)
+        {
+            var l = t.Find("M01");
+            if (l == null) { l = new DialogueLine { id = "M01", speaker = Speaker.Dokkaebi }; t.lines.Add(l); }
+            l.text = M01Text;
+            l.next = M01Note;
+            EditorUtility.SetDirty(t);
+        }
+        [MenuItem("도깨비/열린 씬에 12월 3일 피드백 반영 (곰 방향·단추 쪽지·메모·반환 범위·M01)")]
+        public static void ApplyFeedback1203ToOpenScene()
+        {
+            mats.Clear();
+            EnsureFolder(MatDir);
+            var log = new System.Text.StringBuilder("[12/3 피드백]");
+            Scene scene = default;
+
+            // 4. 곰 인형 방향
+            var spawnGo = GameObject.Find("곰 인형 놓이는 자리 (매트)");
+            var bearGo = GameObject.Find("곰 인형 (EP1-01)");
+            if (spawnGo != null && bearGo != null)
+            {
+                float y = spawnGo.transform.position.y; // 높이는 씬 값(작업대 H) 그대로
+                var pos = new Vector3(BearSpawnPos.x, y, BearSpawnPos.z);
+                spawnGo.transform.SetPositionAndRotation(pos, BearSpawnRot);
+                bearGo.transform.SetPositionAndRotation(pos, BearSpawnRot);
+                EditorUtility.SetDirty(spawnGo.transform); EditorUtility.SetDirty(bearGo.transform);
+                scene = bearGo.scene;
+                log.Append(" 곰 방향 반대로(z 0.45, Y 180°).");
+            }
+            else log.Append(" 곰 인형/놓이는 자리 못 찾음.");
+
+            // 2. 단추·쪽지 노출
+            if (bearGo != null)
+            {
+                var bo = bearGo.transform.Find("배 속 단추 자리");
+                var no = bearGo.transform.Find("배 속 쪽지 자리");
+                var bp = GameObject.Find("눈 단추");
+                var np = GameObject.Find("접힌 쪽지");
+                ApplyPeek(bo, bp != null ? bp.transform : null, PeekButtonPos, PeekButtonRot);
+                ApplyPeek(no, np != null ? np.transform : null, PeekNotePos, PeekNoteRot);
+                foreach (var t in new Object[] { bo, no, bp != null ? bp.transform : null, np != null ? np.transform : null }) if (t != null) EditorUtility.SetDirty(t);
+                log.Append(bo != null && no != null ? " 단추·쪽지 틈에 걸침." : " 단추/쪽지 자리 못 찾음.");
+            }
+
+            // 5. 메모 (12/3 2차: 원본 손글씨, 방 조명 따라 밝기, 얇은 빛 테두리)
+            var memoGo = GameObject.Find("할머니 메모 (뚜껑 안쪽)");
+            if (memoGo != null)
+            {
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(MemoTexPath);
+                var paperT = memoGo.transform.Find("종이 (UI-04 손글씨)");
+                if (paperT != null && tex != null)
+                {
+                    paperT.localScale = MemoPaperSize;
+                    paperT.GetComponent<Renderer>().sharedMaterial = MemoMat(tex);
+                    var follow = paperT.GetComponent<LightFollowTint>();
+                    if (follow == null) follow = paperT.gameObject.AddComponent<LightFollowTint>(); // 에디터의 빈 GetComponent는 ??로 걸러지지 않음
+                    follow.baseTint = MemoTint;
+                    EditorUtility.SetDirty(paperT); EditorUtility.SetDirty(paperT.GetComponent<Renderer>()); EditorUtility.SetDirty(follow);
+                }
+                var pc = Object.FindFirstObjectByType<PrologueController>();
+                // 옛 빛 판(종이 뒤 큰 판)을 지우고 얇은 테두리로 바꾼다
+                foreach (var oldName in new[] { "메모 은은한 빛 (10초 안 볼 때)", MemoGlowName })
+                {
+                    var old = memoGo.transform.Find(oldName);
+                    if (old != null) Object.DestroyImmediate(old.gameObject);
+                }
+                var frame = BuildMemoGlowFrame(memoGo.transform);
+                if (pc != null) { pc.lidOpenEuler = MemoLidOpen; pc.memoGlow = frame; EditorUtility.SetDirty(pc); }
+                if (!scene.IsValid()) scene = memoGo.scene;
+                log.Append(tex != null ? " 메모: 원본 손글씨·방 조명 따라 밝기·얇은 빛 테두리·뚜껑 117°." : $" 메모 텍스처 없음({MemoTexPath}).");
+            }
+            else log.Append(" 메모 못 찾음.");
+
+            // 3. 반환 판정 범위 10 → 20cm
+            var place = Object.FindFirstObjectByType<PlaceZone>();
+            if (place != null) { place.tolerance = ReturnTolerance; EditorUtility.SetDirty(place); log.Append($" 반환 범위 {ReturnTolerance * 100f:0}cm."); }
+
+            // 6. 기억 첫 순간 대사(M01) 켜기 + 문장 수정 (가안)
+            var table = AssetDatabase.LoadAssetAtPath<DialogueTable>(DialoguePath);
+            if (table != null) { SetM01(table); log.Append(" M01 문장 수정."); }
+            var bearData = AssetDatabase.LoadAssetAtPath<AntiqueData>(AntiquePath);
+            if (bearData != null && bearData.memoryOwnerLine != "M01") { bearData.memoryOwnerLine = "M01"; EditorUtility.SetDirty(bearData); log.Append(" M01 켬."); }
+            AssetDatabase.SaveAssets();
+
+            if (scene.IsValid()) { EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene); log.Append($" 저장: {scene.path}"); }
+            Debug.Log(log.ToString());
         }
 
         static Material TexturedMat(string name, Texture2D tex, Vector2 scale, Vector2 offset)
@@ -1754,14 +1923,13 @@ namespace Dokkaebi.EditorTools
         }
 
         // 대본 v1.2에 맞춘 곰 인형 데이터의 대사 키.
-        //  - 기억 주인 대사(M01, 11/25 가안)는 대본 v1.2에 없다 → 비운다. 누구의 기억인지는 BEAR_002('기다리던 건 그 아이였구나')가 전한다.
-        //    다시 쓰려면 Antique_01_Bear.asset의 Memory Owner Line에 M01을 넣는다 (대사 표에는 남겨 둠)
+        //  - 기억 주인 대사(M01)는 대본 v1.2에 없어 11/26에 껐으나, 12/3 교수님 피드백 6('누구의 기억인지 첫 순간에')으로 다시 켠다 (문장 가안)
         //  - 반환 뒤 마무리 대사(C01, 11/24 가안) 대신 대본 SCENE 10의 반환 완료 기록(R01 = BEAR_RETURN_001)을 띄운다
         //  - 둘째 밤 사진 연출은 대본 8.6에서 감사 편지로 바뀜 (감사 편지는 최종 빌드, MVP 밖)
         static void ApplyScriptV12(AntiqueData d)
         {
             bool changed = false;
-            if (d.memoryOwnerLine == "M01") { d.memoryOwnerLine = ""; changed = true; }
+            if (string.IsNullOrEmpty(d.memoryOwnerLine)) { d.memoryOwnerLine = "M01"; changed = true; } // 12/3 다시 켬 (교수님 피드백 6)
             if (d.closingLine == "C01") { d.closingLine = "R01"; changed = true; }
             if (string.IsNullOrEmpty(d.processAfterBowLine)) { d.processAfterBowLine = "D03"; changed = true; } // 인사 뒤 BEAR_002 순번 3 (NPC-03)
             const string clue = "2단계 쪽지 \"오늘도 데리러 갈게.\" (N01, 대본 v1.2 BEAR_NOTE_001)";
@@ -1793,7 +1961,8 @@ namespace Dokkaebi.EditorTools
                 added = true;
             }
             // M01 문장 변경(11/25): "내가 기억하는 그 아이야"는 누구의 기억인지 분명하지 않다는 실행 확인 → 기억 주인(그 아이)을 직접 말한다
-            Add("M01", Speaker.Dokkaebi, "이건 그 아이의 기억이야. 나를 안고 할머니를 기다리던 아이.", "가안(11/25, 누구의 기억인지 도깨비가 직접 말함). 대사 끝 → 기억 영상");
+            Add("M01", Speaker.Dokkaebi, M01Text, M01Note);
+            SetM01(t); // 이미 있는 M01(11/25 문장)도 12/3 문장으로
             Add("C01", Speaker.Protagonist, "이제 그 아이에게 돌아가렴.", "가안(11/24). 반환 선반에 놓은 뒤 → 수선 장부 → 밤 전환");
             // H03·H04 (12/2 가안): 곰 3·4단계 힌트 2단계 대사. 기획서 12장 곰 인형 행(솜 넣기·단추 맞추기)이 '신주연 작성'으로 비어 있어 임시로 채움. 문장 확정은 신주연 대본
             Add("H03", Speaker.Dokkaebi, "축 처진 걸 보니… 속이 허전한가 봐.", "가안(12/2). 3단계(넣기) 힌트 2단계 (HNT-03). 신주연 대본 확정 필요");
