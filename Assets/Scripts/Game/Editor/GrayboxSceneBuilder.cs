@@ -1420,6 +1420,36 @@ namespace Dokkaebi.EditorTools
             Debug.Log(log.ToString());
         }
 
+        // 12/4: 아트에서 기본 도형(큐브)을 새 모델로 바꾸면서 scale이 1이 되면, 큐브 시절의 BoxCollider(1×1×1)가 1m 상자가 된다.
+        //  (week6/art 5cc9be1 바늘꽂이: 작업대 왼쪽 절반을 덮어 도구가 홈에 안 들어가고 바늘·솜이 튕기며 곰 인형이 x 0.26으로 밀림)
+        //  기본 큐브가 아닌 메시를 쓰는데 BoxCollider가 크기 1·중심 0 그대로인 것을 찾아 메시 범위에 맞춘다. 열린 씬에서 실행
+        [MenuItem("도깨비/열린 씬 충돌체를 모델 크기에 맞춤 (12월 4일)")]
+        public static void FitBoxCollidersToMeshes()
+        {
+            var log = new System.Text.StringBuilder("[충돌체 맞춤]");
+            int n = 0;
+            Scene scene = default;
+            foreach (var box in Object.FindObjectsByType<BoxCollider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (box.isTrigger || box.size != Vector3.one || box.center != Vector3.zero) continue;
+                var mf = box.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                if (mf.sharedMesh.name == "Cube" && AssetDatabase.GetAssetPath(mf.sharedMesh).StartsWith("Library")) continue; // 기본 큐브는 원래 맞음
+                if (AssetDatabase.GetAssetPath(mf.sharedMesh) == "Library/unity default resources") continue;
+                Undo.RecordObject(box, "충돌체 맞춤");
+                var b = mf.sharedMesh.bounds;
+                box.center = b.center;
+                box.size = b.size;
+                EditorUtility.SetDirty(box);
+                scene = box.gameObject.scene;
+                n++;
+                log.Append($" {box.name}({mf.sharedMesh.name}) → 크기 {b.size.x * box.transform.lossyScale.x * 100f:0.#}×{b.size.y * box.transform.lossyScale.y * 100f:0.#}×{b.size.z * box.transform.lossyScale.z * 100f:0.#}cm.");
+            }
+            if (n == 0) log.Append(" 고칠 것 없음.");
+            if (scene.IsValid()) { EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene); log.Append($" 저장: {scene.path}"); }
+            Debug.Log(log.ToString());
+        }
+
         static Material TexturedMat(string name, Texture2D tex, Vector2 scale, Vector2 offset)
         {
             if (mats.TryGetValue(name, out var cached)) return cached;
