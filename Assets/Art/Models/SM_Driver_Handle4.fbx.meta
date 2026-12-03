@@ -1,9 +1,24 @@
 fileFormatVersion: 2
-guid: 06cfcec1af134c4eb16f9fe9b1329351
+guid: f4ba2020fd3bff541b14ea8e02ea10ee
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_metal
+    second: {fileID: 2100000, guid: 0ece7eecf7da2574d936b05462e048fd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: _M_Driver_Handle
+    second: {fileID: 2100000, guid: 842a91669dcb46c47a9d583a4d0a81bc, type: 2}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: T_Driver_Handle
+    second: {fileID: 2800000, guid: 7b9299260ba3981469b2b3cdeb8adb3a, type: 3}
   materials:
     materialImportMode: 2
     materialName: 0
