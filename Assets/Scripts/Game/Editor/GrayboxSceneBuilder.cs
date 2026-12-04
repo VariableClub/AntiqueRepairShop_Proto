@@ -783,6 +783,127 @@ namespace Dokkaebi.EditorTools
             return lastDoor;
         }
 
+        // ================= 7주차 P1: 양쪽 띠 바느질 (12/5 작업 지침) =================
+        //  찢어진 곳(BearTearPos, 세로 약 7cm·가로 3.5cm) 왼쪽·오른쪽 가장자리를 따라 긴 상자 콜라이더(트리거)를 하나씩 둔다.
+        //  바늘 끝이 두 띠를 모두 지나면 1땀(순서·방향 무관), 3땀이면 5단계 완료 (NeedleStitch.useBands)
+        //  띠 상자의 축: x = 찢어진 곳을 가로지르는 방향, y = 찢어진 선 방향(BearTearUp), z = 배 바깥(BearTearNormal)
+        const string StitchDoneCondition = "찢어진 곳 양옆 띠를 둘 다 지나기 = 1땀, 3땀 (7주차)";
+        const int StitchCount = 3;
+        const float StitchBandOffset = 0.026f;                                          // 찢어진 곳 가운데에서 띠 가운데까지 (가로)
+        static readonly Vector3 StitchBandSize = new Vector3(0.014f, 0.085f, 0.03f);   // 띠 상자: 폭·길이·깊이 (깊이는 배 표면 안팎으로)
+        const float StitchBandInset = 0.006f;                                          // 띠 가운데를 배 표면에서 안쪽으로
+        static readonly float[] StitchThreadUp = { 0.025f, 0f, -0.025f };              // 가로 실 3가닥 높이 (찢어진 선 방향, 위→아래)
+        static string StitchBandName(int i) => i == 0 ? "바느질 띠 - 왼쪽 (7주차)" : "바느질 띠 - 오른쪽 (7주차)";
+        static string StitchThreadName(int i) => $"실 (7주차 땀 {i + 1})";
+
+        static BoxCollider[] BuildStitchBands(Transform bearT, Material threadMat, out GameObject[] threads)
+        {
+            var bandMat = TransparentMat("바느질 띠 (그레이박스)", new Color(1f, 0.85f, 0.3f, 0.3f));
+            var rot = Quaternion.LookRotation(BearTearNormal, BearTearUp);
+            var bands = new BoxCollider[2];
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                var go = new GameObject(StitchBandName(i));
+                go.transform.SetParent(bearT, false);
+                go.transform.localPosition = BearTearPos + Vector3.right * side * StitchBandOffset - BearTearNormal * StitchBandInset;
+                go.transform.localRotation = rot;
+                var box = go.AddComponent<BoxCollider>();
+                box.isTrigger = true; // 막지 않는다. 판정은 NeedleStitch가 바늘 끝 위치로 한다
+                box.size = StitchBandSize;
+                bands[i] = box;
+                // 보이는 띠: 배 표면 위 얇은 판 (Quad 앞면이 배 바깥을 보게 Y 180°)
+                var vis = NoCol(Child(PrimitiveType.Quad, "띠 빛", go.transform, new Vector3(0f, 0f, StitchBandInset + 0.0015f), Quaternion.Euler(0f, 180f, 0f),
+                    new Vector3(StitchBandSize.x * 0.6f, StitchBandSize.y - 0.005f, 1f), bandMat));
+                vis.GetComponent<Renderer>().enabled = false; // 5단계에서만 NeedleStitch가 켠다
+            }
+            threads = new GameObject[StitchCount];
+            float len = StitchBandOffset * 2f;
+            var threadRot = Quaternion.FromToRotation(Vector3.up, Vector3.right);
+            for (int i = 0; i < StitchCount; i++)
+            {
+                Vector3 mid = BearTearPos + BearTearUp * StitchThreadUp[i % StitchThreadUp.Length] + BearTearNormal * 0.002f;
+                threads[i] = NoCol(Child(PrimitiveType.Cylinder, StitchThreadName(i), bearT, mid, threadRot, new Vector3(0.0025f, len / 2f, 0.0025f), threadMat));
+                threads[i].SetActive(false);
+            }
+            return bands;
+        }
+
+        static void SetupBandStitch(NeedleStitch stitch, BoxCollider[] bands)
+        {
+            stitch.useBands = true;
+            stitch.bands = bands;
+            stitch.stitchesRequired = StitchCount;
+            stitch.pullAfterStitches = false;
+        }
+
+        // 이미 만든 씬(신주연 아트 배치 포함)에 7주차 P1 바느질을 반영한다. 여러 번 실행해도 같다
+        //  - 곰 인형에 양쪽 띠 2개와 가로 실 3가닥을 만들고 NeedleStitch를 띠 모드로. 옛 바늘구멍·실 4가닥은 지우지 않고 끈다
+        //  - 곰 인형 데이터 5단계 완료 조건 글, 힌트 막힘 지점 이름(5단계 → 바느질)을 바꾼다
+        [MenuItem("도깨비/열린 씬에 7주차 바느질 반영 (양쪽 띠 3땀, 12월 5일)")]
+        public static void ApplyStitchWeek7ToOpenScene()
+        {
+            mats.Clear();
+            EnsureFolder(MatDir);
+            var bearGo = GameObject.Find("곰 인형 (EP1-01)");
+            var stitch = bearGo != null ? bearGo.GetComponent<NeedleStitch>() : Object.FindFirstObjectByType<NeedleStitch>(FindObjectsInactive.Include);
+            if (stitch == null) { Debug.LogWarning("[7주차 바느질] NeedleStitch를 찾지 못함 (곰 인형 세트가 꺼져 있으면 GameObject.Find가 못 찾는다). Game_Logic 씬을 열고 다시 실행"); return; }
+            var bearT = stitch.transform;
+            var log = new System.Text.StringBuilder("[7주차 바느질]");
+
+            // 다시 실행할 때: 이전에 만든 띠·실을 지운다
+            foreach (var n in new[] { StitchBandName(0), StitchBandName(1) })
+            {
+                var old = bearT.Find(n);
+                if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+            }
+            for (int i = 0; i < StitchCount; i++)
+            {
+                var old = bearT.Find(StitchThreadName(i));
+                if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+            }
+
+            // 실 재질은 씬의 옛 실에서 가져온다 (재질 색을 다시 쓰지 않게)
+            Material threadMat = null;
+            var view = bearT.GetComponentInChildren<BearView>(true);
+            if (view == null) view = Object.FindFirstObjectByType<BearView>(FindObjectsInactive.Include);
+            if (view != null && view.threads != null)
+                foreach (var t in view.threads)
+                {
+                    if (t == null) continue;
+                    var r = t.GetComponent<Renderer>();
+                    if (threadMat == null && r != null) threadMat = r.sharedMaterial;
+                    if (t.name.StartsWith("실 (7주차")) continue;
+                    Undo.RecordObject(t, "7주차 바느질");
+                    t.SetActive(false);
+                }
+            if (threadMat == null) threadMat = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/실.mat");
+
+            var bands = BuildStitchBands(bearT, threadMat, out var threads);
+            foreach (var b in bands) Undo.RegisterCreatedObjectUndo(b.gameObject, "7주차 바느질");
+            foreach (var t in threads) Undo.RegisterCreatedObjectUndo(t, "7주차 바느질");
+            Undo.RecordObject(stitch, "7주차 바느질");
+            SetupBandStitch(stitch, bands);
+            if (stitch.holes != null)
+                foreach (var h in stitch.holes) if (h != null) { Undo.RecordObject(h.gameObject, "7주차 바느질"); h.gameObject.SetActive(false); }
+            EditorUtility.SetDirty(stitch);
+            log.Append(" 띠 2개·실 3가닥 만듦, 띠 모드 켬, 옛 구멍·실 끔.");
+            if (view != null) { Undo.RecordObject(view, "7주차 바느질"); view.threads = threads; EditorUtility.SetDirty(view); log.Append(" BearView 실 3가닥으로."); }
+            else log.Append(" BearView 못 찾음(실 표시 연결 안 됨).");
+
+            var hints = Object.FindFirstObjectByType<HintDirector>(FindObjectsInactive.Include);
+            if (hints != null && hints.stuckPoints != null && hints.stuckPoints.Length >= 5) { Undo.RecordObject(hints, "7주차 바느질"); hints.stuckPoints[4] = "바느질"; EditorUtility.SetDirty(hints); }
+            var bearData = AssetDatabase.LoadAssetAtPath<AntiqueData>(AntiquePath);
+            var st5 = bearData != null ? bearData.Step(5) : null;
+            if (st5 != null) { st5.doneCondition = StitchDoneCondition; EditorUtility.SetDirty(bearData); AssetDatabase.SaveAssets(); log.Append(" 데이터 5단계 완료 조건 글 바꿈."); }
+
+            var scene = stitch.gameObject.scene;
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            log.Append($" 저장: {scene.path}");
+            Debug.Log(log.ToString());
+        }
+
         // ---- 프롤로그 연결 (씬 만들기와 「열린 씬에 7주차 프롤로그 반영」이 같이 쓴다) ----
 
         static void WireToolbox(PrologueController pc, Transform box)
@@ -1044,19 +1165,15 @@ namespace Dokkaebi.EditorTools
             var tearFace = Quaternion.LookRotation(-BearTearNormal, Vector3.up); // Quad 앞면이 배 바깥을 본다
             var tearL = NoCol(Child(PrimitiveType.Quad, "찢어진 곳 - 더 벌어짐 (손상 A)", bearT, BearTearPos + BearTearNormal * 0.002f, tearFace, new Vector3(0.055f, 0.09f, 1f), tearBig));
             var fill = NoCol(Child(PrimitiveType.Sphere, "솜 채움", bearT, BearTearPos - BearTearNormal * 0.006f, Quaternion.LookRotation(BearTearNormal, Vector3.up), new Vector3(0.03f, 0.06f, 0.006f), cotton));
+            // 바늘구멍 4개는 7주차 P1(양쪽 띠 바느질)부터 쓰지 않는다. 구멍 모드로 되돌릴 때를 위해 만들되 꺼 둔다
             var holes = new Transform[4];
             for (int i = 0; i < 4; i++)
-                holes[i] = NoCol(Child(PrimitiveType.Sphere, $"바늘구멍 {i + 1}", bearT, BearHolePos[i], Quaternion.identity, Vector3.one * 0.007f, dark)).transform;
-            var threads = new GameObject[4];
-            for (int i = 0; i < 4; i++)
             {
-                Vector3 a = BearHolePos[i];
-                Vector3 b = i < 3 ? BearHolePos[i + 1] : BearHolePos[i] + new Vector3(-0.02f, -0.01f, 0.002f);
-                Vector3 mid = (a + b) / 2f + BearTearNormal * 0.001f;
-                float len = Vector3.Distance(a, b);
-                var rot = Quaternion.FromToRotation(Vector3.up, (b - a).normalized);
-                threads[i] = NoCol(Child(PrimitiveType.Cylinder, $"실 {i + 1}", bearT, mid, rot, new Vector3(0.0025f, len / 2f, 0.0025f), thread));
+                holes[i] = NoCol(Child(PrimitiveType.Sphere, $"바늘구멍 {i + 1}", bearT, BearHolePos[i], Quaternion.identity, Vector3.one * 0.007f, dark)).transform;
+                holes[i].gameObject.SetActive(false);
             }
+            // 7주차 P1: 찢어진 곳 양옆 긴 띠 콜라이더 2개 + 가로 실 3가닥 (땀마다 한 가닥씩 켜짐)
+            var bands = BuildStitchBands(bearT, thread, out var threads);
 
             // 솜 넣는 영역 (3단계): 찢어진 곳 둘레
             var bellyZone = new GameObject("솜 넣는 자리 (3단계)").AddComponent<InsertZone>();
@@ -1148,6 +1265,7 @@ namespace Dokkaebi.EditorTools
             stitch.needle = needle.GetComponent<Grabbable>();
             stitch.tip = tip;
             stitch.holes = holes;
+            SetupBandStitch(stitch, bands);
 
             // 솜 상자 (3단계). 솜 덩어리는 신주연 모델 SM_Bear_Stuffing_Interactive (지름 약 5cm)
             var boxRoot = new GameObject("솜 상자").transform;
@@ -1806,7 +1924,7 @@ namespace Dokkaebi.EditorTools
                 new RepairStepData { name = "맞추기", action = RepairAction.Fit, doneCondition = "단추를 눈 자리에 (1.5cm, ±20°)", hintLine = "H04", force = ForceKind.Push,
                     damageShape = "단추에 금 (손상 B)", damageSound = SfxKey.Crack,
                     mask = new DamageMask { enabled = true, uv = new Rect(0.43f, 0.36f, 0.25f, 0.56f), start = 12f, end = 17f, strength = 1f, note = "⑤ 할머니가 아이를 안아 올리는 순간 (완성본 11/30 측정, 12.5초부터 들어 올림)" } },
-                new RepairStepData { name = "맞추기 (순서)", action = RepairAction.Fit, doneCondition = "바늘구멍 4개 차례로 + 실 15cm", hintLine = "H02", force = ForceKind.None },
+                new RepairStepData { name = "맞추기 (순서)", action = RepairAction.Fit, doneCondition = StitchDoneCondition, hintLine = "H02", force = ForceKind.None },
             };
             d.memoryLayers = new AudioClip[5];
             for (int i = 0; i < 5; i++) d.memoryLayers[i] = Load<AudioClip>($"{AudioDir}/Memory_Bear_Layer{i + 1}_Placeholder.wav");

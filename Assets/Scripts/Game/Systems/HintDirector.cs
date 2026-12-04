@@ -99,7 +99,7 @@ namespace Dokkaebi
         [Tooltip("막힘 지점별 중심을 직접 지정할 때 (곰 1~5단계). 비우면 regionCenters를 쓴다")]
         public Transform[] lampTargets = new Transform[5];
         [Tooltip("막힘 지점 이름 (로그용, 곰 1~5단계)")]
-        public string[] stuckPoints = { "단추 위치", "단추 위치", "솜 넣기", "단추 맞추기", "바늘 순서" };
+        public string[] stuckPoints = { "단추 위치", "단추 위치", "솜 넣기", "단추 맞추기", "바느질" }; // 5단계: 7주차 P1 양쪽 띠 바느질 (이전 "바늘 순서")
         [Tooltip("범위를 못 정한 단계에서 예전 인형 움찔로 대신할지")]
         public bool twitchWhenNoLampTarget = false;
 
@@ -556,10 +556,13 @@ namespace Dokkaebi
         Transform TargetFor(int step)
         {
             if (prologueMode) return prologue != null ? prologue.HintTarget(step) : null;
-            // 5단계: 다음 바늘구멍
+            // 5단계: 다음 바늘구멍 (7주차 P1 띠 모드면 아직 지나지 않은 띠, NeedleStitch.HintTarget)
             var st = repair.stitch;
-            if (step == 5 && st != null && st.holes != null && st.Passed < st.holes.Length && st.holes[st.Passed] != null)
-                return st.holes[st.Passed];
+            if (step == 5 && st != null)
+            {
+                var ht = st.HintTarget();
+                if (ht != null) return ht;
+            }
             return stepTargets != null && step >= 1 && step <= stepTargets.Length ? stepTargets[step - 1] : null;
         }
 
