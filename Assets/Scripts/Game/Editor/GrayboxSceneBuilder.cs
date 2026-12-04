@@ -78,6 +78,7 @@ namespace Dokkaebi.EditorTools
         {
             // 지금 열린 씬은 건드리지 않는다: 새 씬을 추가로 열어 만들고, 저장한 뒤 닫는다
             mats.Clear();
+            lastDoor = null;
             EnsureFolder(MatDir);
             EnsureFolder("Assets/Data/Dialogue");
             EnsureFolder("Assets/Data/Antiques");
@@ -166,7 +167,7 @@ namespace Dokkaebi.EditorTools
             var feedback = new GameObject("조작 피드백 소리 (REP-01~04)").AddComponent<FeedbackAudio>();
             feedback.transform.SetParent(systems.transform, false);
             feedback.items.Add(new FeedbackAudio.ItemSpot { itemId = "bear", where = repair.bear.transform, data = bearData, wrongSound = SfxKey.WrongCloth });
-            feedback.items.Add(new FeedbackAudio.ItemSpot { itemId = "prologue", where = prologue.toolSlots[0] != null ? prologue.toolSlots[0].transform : table_, data = null, wrongSound = SfxKey.WrongCloth });
+            feedback.items.Add(new FeedbackAudio.ItemSpot { itemId = "prologue", where = prologue.lid != null ? prologue.lid.transform.parent : table_, data = null, wrongSound = SfxKey.WrongCloth }); // 도구 상자
 
             var fader = systems.AddComponent<ScreenFader>();
             fader.fadeMaterial = EnsureShaderMat("암전", ShaderFade);
@@ -242,6 +243,7 @@ namespace Dokkaebi.EditorTools
             var hints = new GameObject("힌트 (HNT-01~04)").AddComponent<HintDirector>();
             hints.transform.SetParent(systems.transform, false);
             hints.repair = repair;
+            hints.prologue = prologue; // 7주차 P0: 프롤로그(상자 열기·도구 정리·문 보기)에도 힌트
             hints.data = bearData;
             hints.dialogue = dialogue;
             hints.lineAnchor = repair.bear.transform;
@@ -278,8 +280,8 @@ namespace Dokkaebi.EditorTools
             Prim(PrimitiveType.Cube, "뒤쪽 벽", env, new Vector3(0f, 1.2f, -1.15f), new Vector3(3f, 2.4f, 0.05f), wall, true);
             Prim(PrimitiveType.Cube, "왼쪽 벽", env, new Vector3(-1.4f, 1.2f, 0.15f), new Vector3(0.05f, 2.4f, 2.6f), wall, true);
             Prim(PrimitiveType.Cube, "오른쪽 벽", env, new Vector3(1.4f, 1.2f, 0.15f), new Vector3(0.05f, 2.4f, 2.6f), wall, true);
-            Prim(PrimitiveType.Cube, "정면 출입문", env, new Vector3(0.55f, 1.0f, 1.42f), new Vector3(0.9f, 2.0f, 0.04f), Mat("문", new Color(0.33f, 0.22f, 0.14f)), false);
-            Prim(PrimitiveType.Sphere, "출입문 종", env, new Vector3(0.55f, 2.08f, 1.38f), Vector3.one * 0.06f, Mat("금속", new Color(0.75f, 0.62f, 0.3f)), false);
+            // 정면 출입문 + 출입문 종: 7주차부터 그레이박스 프리팹 (경첩으로 열림, 문 보기 레이 판정. 프롤로그 절 참고)
+            PlaceDoor(env);
             Prim(PrimitiveType.Cube, "뒤쪽 작은 창", env, new Vector3(0f, 1.45f, -1.12f), new Vector3(0.6f, 0.45f, 0.03f), Mat("창", new Color(0.12f, 0.16f, 0.25f)), false);
             BuildCeiling(env);
         }
@@ -534,56 +536,64 @@ namespace Dokkaebi.EditorTools
             return zone;
         }
 
-        // ================= 프롤로그 =================
+        // ================= 프롤로그 (7주차 P0: 도구 상자 하나 + 출입문, 12/5 작업 지침) =================
+        //  - 트레이와 도구함을 둘 다 지우고 도구 상자 하나로 바꿨다. 상자 안에 도구 홈 4개, 뚜껑 안쪽에 할머니 메모
+        //  - 도구 상자·출입문은 기본 도형(그레이박스) 프리팹으로 만든다 (Assets/Prefabs/Graybox). 정식 모델이 나오면 프리팹 안의
+        //    「몸체」「뚜껑」「문짝」 모습만 바꾼다. 판정·연결은 이름으로 찾으므로 아래 *Name 오브젝트(경첩·홈·도구 자리·손잡이 등)는 이름을 유지한다
+        //  - 프리팹이 이미 있으면 다시 만들지 않고 있는 것을 놓는다 (교체한 정식 모델을 덮어쓰지 않게). 새로 만들려면 프리팹 파일을 지우고 실행
+        //  - 도구 구성은 바꾸지 않았다 (핀셋·작은 드라이버·돋보기·가위. 곰 인형 의뢰에서는 쓰이지 않음, 정찰 7번 → 도구 미정)
+        const string PrefabDir = "Assets/Prefabs/Graybox";
+        const string ToolboxPrefabPath = PrefabDir + "/PF_Toolbox_Graybox.prefab";
+        const string DoorPrefabPath = PrefabDir + "/PF_Door_Graybox.prefab";
+        const string ToolboxInstanceName = "도구 상자 (그레이박스 프리팹)";
+        const string DoorInstanceName = "출입문 (그레이박스 프리팹)";
+        const string LidHingeName = "도구 상자 뚜껑 경첩";
+        const string LidHandleName = "뚜껑 손잡이";
+        const string ToolboxCenterName = "도구 상자 가운데 (힌트 부위)";
+        const string DoorHingeName = "문 경첩";
+        const string DoorLeafName = "문짝";
+        const string DoorHandleName = "문 손잡이";
+        const string DoorBellName = "출입문 종";
+
+        // 도구 상자: 원점 = 바닥 가운데. 작업대 오른쪽 앞 (곰 인형 매트 x -0.2~0.2의 오른쪽). 경첩은 뒤쪽 위 모서리라 열린 뚜껑(메모)이 플레이어를 본다
+        static Vector3 ToolboxPos => new Vector3(0.36f, H, 0.50f);
+        static readonly Vector3 ToolboxSize = new Vector3(0.30f, 0.07f, 0.20f); // 가로·높이·깊이 (m)
+        const float ToolboxWall = 0.01f, ToolboxFloor = 0.015f;
+        const float LidStartAngle = 15f, LidOpenAngle = 75f;  // 조금 열린 채 시작 / 이 각도를 넘기면 열림
+        // 도구 홈 판정 (7주차: 허용 범위를 2배로 완화. 이전 위치 2cm·각도 20°·감지 7cm)
+        const float ToolSlotPosTol = 0.04f, ToolSlotAngleTol = 40f, ToolSlotDetect = 0.10f;
+        static readonly string[] ToolKeys = { "tool_tweezers", "tool_driver", "tool_magnifier", "tool_scissors" };
+        static readonly string[] ToolNames = { "핀셋", "작은 드라이버", "돋보기", "가위" };
+        static readonly Vector3[] ToolFootprint = { new Vector3(0.02f, 0.002f, 0.13f), new Vector3(0.03f, 0.002f, 0.14f), new Vector3(0.065f, 0.002f, 0.14f), new Vector3(0.055f, 0.002f, 0.13f) };
+        static readonly float[] ToolSlotX = { -0.105f, -0.055f, 0.015f, 0.095f }; // 상자 안 홈 가운데 (상자 기준 x)
+        // 흩어진 도구 (곰 인형이 나오기 전이라 매트 위를 쓴다)
+        static Vector3[] ToolStartPos => new[] { new Vector3(-0.10f, H + 0.02f, 0.44f), new Vector3(0.06f, H + 0.025f, 0.50f), new Vector3(-0.06f, H + 0.02f, 0.66f), new Vector3(0.12f, H + 0.02f, 0.70f) };
+        static readonly float[] ToolStartYaw = { 30f, -60f, 80f, 10f };
+        static string SlotName(int i) => $"도구 자리 - {ToolNames[i]} (EP0-02)";
+        static string SlotGlowName(int i) => $"홈 빛 - {ToolNames[i]} (힌트, 11/25)";
+        static string ToolName(int i) => $"도구 - {ToolNames[i]}";
+        static string ToolGlowName(int i) => $"도구 빛 - {ToolNames[i]} (힌트, 11/25)";
+
+        // 출입문: 원점 = 경첩 (문 왼쪽 아래 모서리). 이전 「정면 출입문」(가운데 x 0.55, 폭 0.9, 높이 2, z 1.42)과 같은 자리.
+        //  벽에 구멍을 내지 않고, 문짝 뒤에 '밤 바깥' 어두운 판을 붙여 두었다가 문이 바깥(벽 너머)으로 열리면 드러난다
+        static readonly Vector3 DoorHingePos = new Vector3(0.10f, 0f, 1.40f);
+        static readonly Vector3 DoorLeafSize = new Vector3(0.9f, 2.0f, 0.04f);
+
+        static Transform lastDoor; // BuildRoom이 놓은 출입문 (BuildPrologue가 연결)
 
         static PrologueController BuildPrologue(Transform table)
         {
             var root = new GameObject("프롤로그").transform;
             root.SetParent(table, false);
 
-            // 도구·부품 트레이 (레벨 명세 2.3)
-            var trayMat = Mat("트레이", new Color(0.36f, 0.27f, 0.18f));
-            var groove = Mat("홈", new Color(0.1f, 0.08f, 0.06f));
-            var tray = Prim(PrimitiveType.Cube, "도구·부품 트레이", root, new Vector3(-0.43f, H + 0.01f, 0.48f), new Vector3(0.30f, 0.02f, 0.35f), trayMat, true).transform;
-
-            string[] keys = { "tool_tweezers", "tool_driver", "tool_magnifier", "tool_scissors" };
-            string[] names = { "핀셋", "작은 드라이버", "돋보기", "가위" };
-            Vector3[] footprint = { new Vector3(0.02f, 0.002f, 0.13f), new Vector3(0.03f, 0.002f, 0.14f), new Vector3(0.065f, 0.002f, 0.14f), new Vector3(0.055f, 0.002f, 0.13f) };
-            float[] slotX = { -0.545f, -0.495f, -0.43f, -0.355f };
-            var slots = new FitSocket[4];
-            var slotGlows = new Renderer[4];
-            // 홈 빛 힌트 (11/25): 처리 자리 빛 윤곽과 같은 재질. 홈보다 사방 4mm 크게, 홈 바로 위에 얹는다
-            var slotGlowMat = TransparentMat("빛 윤곽", new Color(1f, 0.92f, 0.6f, 0.35f));
-            for (int i = 0; i < 4; i++)
-            {
-                var pos = new Vector3(slotX[i], H + 0.03f, 0.42f);
-                Prim(PrimitiveType.Cube, $"홈 - {names[i]}", root, pos - new Vector3(0f, 0.0085f, 0f), footprint[i], groove, false);
-                var glowGo = Prim(PrimitiveType.Cube, $"홈 빛 - {names[i]} (힌트, 11/25)", root, pos - new Vector3(0f, 0.0065f, 0f), footprint[i] + new Vector3(0.008f, 0f, 0.008f), slotGlowMat, false);
-                slotGlows[i] = glowGo.GetComponent<Renderer>();
-                glowGo.SetActive(false);
-                var s = new GameObject($"도구 자리 - {names[i]} (EP0-02)").AddComponent<FitSocket>();
-                s.transform.SetParent(root, false);
-                s.transform.position = pos;
-                s.acceptKey = keys[i];
-                s.positionTolerance = 0.02f;
-                s.angleMode = AngleMode.AxisLine;
-                s.angleTolerance = 20f;
-                s.detectRadius = 0.07f;
-                s.itemId = "prologue";
-                s.step = 0;
-                s.active = false;
-                slots[i] = s;
-            }
-
-            // 흩어진 도구 4개
-            Vector3[] toolPos = { new Vector3(0.12f, H + 0.02f, 0.42f), new Vector3(0.27f, H + 0.025f, 0.5f), new Vector3(0.12f, H + 0.02f, 0.68f), new Vector3(0.3f, H + 0.02f, 0.74f) };
-            float[] toolYaw = { 30f, -60f, 80f, 10f };
+            // 흩어진 도구 4개 (도구 구성·모양은 이전과 같다)
             var steel = Mat("도구 쇠", new Color(0.72f, 0.74f, 0.78f));
             var handle = Mat("도구 손잡이", new Color(0.55f, 0.18f, 0.12f));
-            var toolGlows = new Renderer[4];
-            for (int i = 0; i < 4; i++)
+            var glowMat = TransparentMat("빛 윤곽", new Color(1f, 0.92f, 0.6f, 0.35f));
+            var toolPos = ToolStartPos;
+            for (int i = 0; i < ToolKeys.Length; i++)
             {
-                var t = NewGrabbable($"도구 - {names[i]}", root, toolPos[i], Quaternion.Euler(0f, toolYaw[i], 0f), keys[i], GrabCategory.Tool, 0.05f);
+                var t = NewGrabbable(ToolName(i), root, toolPos[i], Quaternion.Euler(0f, ToolStartYaw[i], 0f), ToolKeys[i], GrabCategory.Tool, 0.05f);
                 switch (i)
                 {
                     case 0:
@@ -624,49 +634,272 @@ namespace Dokkaebi.EditorTools
                 }
                 // 도구 빛 힌트 (11/25): 아직 홈에 넣지 않은 도구도 빛나게 해 '무엇을' 넣는지 알려 준다. 도구 크기보다 사방 4mm 큰 반투명 상자, 도구를 따라다닌다
                 var tb = BoundsIn(t, t.gameObject);
-                var tg = NoCol(Child(PrimitiveType.Cube, $"도구 빛 - {names[i]} (힌트, 11/25)", t, tb.center, Quaternion.identity, tb.size + Vector3.one * 0.008f, slotGlowMat));
-                toolGlows[i] = tg.GetComponent<Renderer>();
+                var tg = NoCol(Child(PrimitiveType.Cube, ToolGlowName(i), t, tb.center, Quaternion.identity, tb.size + Vector3.one * 0.008f, glowMat));
                 tg.SetActive(false);
             }
 
             // 바늘꽂이·솜 상자·부품 칸(필름)은 곰 인형 쪽에서 만든다
 
-            // 도구함 + 뚜껑 안쪽 할머니 메모 (EP0-03)
-            var boxMat = Mat("도구함", new Color(0.4f, 0.28f, 0.17f));
-            Prim(PrimitiveType.Cube, "도구함", root, new Vector3(-0.18f, H + 0.025f, 0.8f), new Vector3(0.22f, 0.05f, 0.12f), boxMat, true);
-            var hinge = new GameObject("도구함 뚜껑 경첩").transform;
-            hinge.SetParent(root, false);
-            hinge.position = new Vector3(-0.18f, H + 0.05f, 0.86f);
-            Child(PrimitiveType.Cube, "뚜껑", hinge, new Vector3(0f, 0.004f, -0.06f), Quaternion.identity, new Vector3(0.22f, 0.008f, 0.12f), boxMat);
+            // 도구 상자 (프리팹) + 출입문 연결
+            var box = PlacePrefab(ToolboxPrefabPath, BuildToolboxGraybox, root, ToolboxPos, Quaternion.identity, ToolboxInstanceName);
+            var pc = root.gameObject.AddComponent<PrologueController>();
+            WireToolbox(pc, box.transform);
+            WireTools(pc, root);
+            if (lastDoor != null) WireDoor(pc, lastDoor);
+            else Debug.LogWarning("[씬 만들기] 출입문 프리팹이 없어 프롤로그 문 보기가 연결되지 않음");
+            return pc;
+        }
+
+        // 프리팹이 없으면 build()로 만들어 저장하고, 있으면 그대로 쓴다. 씬에는 프리팹 인스턴스를 놓는다
+        static GameObject PlacePrefab(string path, System.Func<GameObject> build, Transform parent, Vector3 worldPos, Quaternion worldRot, string instanceName)
+        {
+            EnsureFolder(PrefabDir);
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (asset == null)
+            {
+                var temp = build();
+                SetNonStatic(temp.transform); // 뚜껑·문이 움직이고, 작업대 높이(SYS-01)를 따라 옮겨진다
+                asset = PrefabUtility.SaveAsPrefabAsset(temp, path);
+                Object.DestroyImmediate(temp);
+                Debug.Log($"[씬 만들기] 그레이박스 프리팹 만듦: {path}");
+            }
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(asset, parent);
+            inst.name = instanceName;
+            inst.transform.SetPositionAndRotation(worldPos, worldRot);
+            return inst;
+        }
+
+        // 도구 상자 그레이박스 (원점 = 바닥 가운데, +z = 플레이어 반대쪽). 정식 모델이 오면 「몸체」「뚜껑」 아래 모습만 바꾼다
+        static GameObject BuildToolboxGraybox()
+        {
+            var root = new GameObject("PF_Toolbox_Graybox");
+            var t = root.transform;
+            var wood = Mat("도구 상자 (그레이박스)", new Color(0.42f, 0.30f, 0.18f));
+            var groove = Mat("도구 상자 홈 (그레이박스)", new Color(0.1f, 0.08f, 0.06f));
+            var glowMat = TransparentMat("빛 윤곽", new Color(1f, 0.92f, 0.6f, 0.35f));
+            float w = ToolboxSize.x, h = ToolboxSize.y, d = ToolboxSize.z;
+
+            // 몸체: 바닥 + 벽 4개 (충돌체 있음, 도구가 상자 안에 머문다)
+            var body = new GameObject("몸체 (그레이박스, 정식 모델로 교체)").transform;
+            body.SetParent(t, false);
+            Child(PrimitiveType.Cube, "바닥", body, new Vector3(0f, ToolboxFloor / 2f, 0f), Quaternion.identity, new Vector3(w, ToolboxFloor, d), wood);
+            Child(PrimitiveType.Cube, "앞 벽", body, new Vector3(0f, h / 2f, -(d - ToolboxWall) / 2f), Quaternion.identity, new Vector3(w, h, ToolboxWall), wood);
+            Child(PrimitiveType.Cube, "뒤 벽", body, new Vector3(0f, h / 2f, (d - ToolboxWall) / 2f), Quaternion.identity, new Vector3(w, h, ToolboxWall), wood);
+            Child(PrimitiveType.Cube, "왼쪽 벽", body, new Vector3(-(w - ToolboxWall) / 2f, h / 2f, 0f), Quaternion.identity, new Vector3(ToolboxWall, h, d - 2f * ToolboxWall), wood);
+            Child(PrimitiveType.Cube, "오른쪽 벽", body, new Vector3((w - ToolboxWall) / 2f, h / 2f, 0f), Quaternion.identity, new Vector3(ToolboxWall, h, d - 2f * ToolboxWall), wood);
+
+            // 도구 홈 4개 (바닥 위 같은 모양 홈) + 홈 빛 + 판정 자리
+            for (int i = 0; i < ToolKeys.Length; i++)
+            {
+                float y = ToolboxFloor;
+                NoCol(Child(PrimitiveType.Cube, $"홈 - {ToolNames[i]}", t, new Vector3(ToolSlotX[i], y + 0.001f, 0f), Quaternion.identity, ToolFootprint[i], groove));
+                var glowGo = NoCol(Child(PrimitiveType.Cube, SlotGlowName(i), t, new Vector3(ToolSlotX[i], y + 0.003f, 0f), Quaternion.identity, ToolFootprint[i] + new Vector3(0.008f, 0f, 0.008f), glowMat));
+                glowGo.SetActive(false);
+                var s = new GameObject(SlotName(i)).AddComponent<FitSocket>();
+                s.transform.SetParent(t, false);
+                s.transform.localPosition = new Vector3(ToolSlotX[i], y + 0.01f, 0f); // 도구 가운데가 바닥 1cm 위
+                s.acceptKey = ToolKeys[i];
+                s.positionTolerance = ToolSlotPosTol;
+                s.angleMode = AngleMode.AxisLine;
+                s.angleTolerance = ToolSlotAngleTol;
+                s.detectRadius = ToolSlotDetect;
+                s.itemId = "prologue";
+                s.step = 0;
+                s.active = false;
+            }
+
+            var center = new GameObject(ToolboxCenterName).transform;
+            center.SetParent(t, false);
+            center.localPosition = new Vector3(0f, h * 0.5f, 0f);
+
+            // 뚜껑: 경첩은 뒤쪽 위 모서리. 닫힌 뚜껑은 앞(-z)으로 뻗고, 양수 X 회전이면 앞 가장자리가 위·뒤로 들린다
+            var hinge = new GameObject(LidHingeName).transform;
+            hinge.SetParent(t, false);
+            hinge.localPosition = new Vector3(0f, h, d / 2f);
+            var lidGroup = new GameObject("뚜껑 (그레이박스, 정식 모델로 교체)").transform;
+            lidGroup.SetParent(hinge, false);
+            Child(PrimitiveType.Cube, "뚜껑 판", lidGroup, new Vector3(0f, 0.006f, -d / 2f), Quaternion.identity, new Vector3(w, 0.012f, d), wood);
+            Child(PrimitiveType.Cube, LidHandleName, hinge, new Vector3(0f, 0.004f, -d - 0.006f), Quaternion.identity, new Vector3(0.05f, 0.02f, 0.012f), Mat("도구 상자 손잡이 (그레이박스)", new Color(0.7f, 0.6f, 0.35f)));
+            BuildLidMemo(hinge, d);
+            var lid = hinge.gameObject.AddComponent<LidHinge>();
+            lid.closedEuler = Vector3.zero;
+            lid.startAngle = LidStartAngle;
+            lid.openAngle = LidOpenAngle;
+            lid.fullAngle = MemoLidOpen.x;
+            lid.allowGrab = false;
+            hinge.localRotation = Quaternion.Euler(LidStartAngle, 0f, 0f); // 씬에서도 조금 열린 모습
+            return root;
+        }
+
+        // 뚜껑 안쪽 할머니 메모 (7주차: 판정·빛 없음, 붙어 있기만 한다). 닫혀 있을 때 아래를 보고, 열리면 플레이어 쪽을 본다
+        static void BuildLidMemo(Transform hinge, float lidDepth)
+        {
             var memoGo = new GameObject("할머니 메모 (뚜껑 안쪽)");
             memoGo.transform.SetParent(hinge, false);
-            memoGo.transform.localPosition = new Vector3(0f, -0.001f, -0.06f);
-            memoGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f); // 닫혀 있을 때 아래를 보고, 열리면 플레이어 쪽을 본다
+            memoGo.transform.localPosition = new Vector3(0f, -0.001f, -lidDepth / 2f);
+            memoGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             var memoTex = AssetDatabase.LoadAssetAtPath<Texture2D>(MemoTexPath);
             var memoPaper = NoCol(Child(PrimitiveType.Quad, "종이 (UI-04 손글씨)", memoGo.transform, Vector3.zero, Quaternion.identity, MemoPaperSize,
                 memoTex != null ? MemoMat(memoTex) : Mat("메모 종이", new Color(0.92f, 0.88f, 0.78f))));
             if (memoTex != null) memoPaper.AddComponent<LightFollowTint>().baseTint = MemoTint;
-            if (memoTex == null)
+            else
             {
                 var memoText = Text("메모 글씨 (임시 글자, 손글씨 텍스처 없음)", memoGo.transform, new Vector3(0f, 0f, -0.001f), "물건이 망가져도,\n기억까지 사라지는 건 아니란다.", 0.012f, new Color(0.2f, 0.15f, 0.1f));
-                // 종이(18×9cm) 안에 들어가게 글자 크기를 맞춘다
-                memoText.rectTransform.sizeDelta = new Vector2(0.165f, 0.08f);
+                memoText.rectTransform.sizeDelta = new Vector2(MemoPaperSize.x - 0.01f, MemoPaperSize.y - 0.005f);
                 memoText.fontSizeMax = memoText.fontSize;
                 memoText.fontSizeMin = memoText.fontSize * 0.4f;
                 memoText.enableAutoSizing = true;
             }
-            var glow = BuildMemoGlowFrame(memoGo.transform);
-            var gaze = memoGo.AddComponent<GazeTarget>();
+        }
 
-            var pc = root.gameObject.AddComponent<PrologueController>();
-            pc.toolSlots = slots;
-            pc.slotGlows = slotGlows;
-            pc.toolGlows = toolGlows;
-            pc.lid = hinge;
-            pc.lidOpenEuler = MemoLidOpen; // 앞쪽 가장자리가 위·뒤로 들린다
-            pc.memo = gaze;
-            pc.memoGlow = glow;
-            return pc;
+        // 출입문 그레이박스 (원점 = 경첩). 「문 경첩」이 돌고, 종·밤 바깥 판은 벽에 붙어 있다
+        static GameObject BuildDoorGraybox()
+        {
+            var root = new GameObject("PF_Door_Graybox");
+            var t = root.transform;
+            var hinge = new GameObject(DoorHingeName).transform;
+            hinge.SetParent(t, false);
+            var leafGroup = new GameObject("문 모습 (그레이박스, 정식 모델로 교체)").transform;
+            leafGroup.SetParent(hinge, false);
+            // 문짝 충돌체 = 문 보기 레이 대상 (GazeTarget이 경첩의 자식 충돌체를 맞힌다)
+            Child(PrimitiveType.Cube, DoorLeafName, leafGroup, new Vector3(DoorLeafSize.x / 2f, DoorLeafSize.y / 2f, 0f), Quaternion.identity, DoorLeafSize, Mat("출입문 (그레이박스)", new Color(0.33f, 0.22f, 0.14f)));
+            NoCol(Child(PrimitiveType.Sphere, DoorHandleName, hinge, new Vector3(DoorLeafSize.x - 0.1f, 1.0f, -DoorLeafSize.z / 2f - 0.02f), Quaternion.identity, Vector3.one * 0.05f, Mat("출입문 종 (그레이박스)", new Color(0.75f, 0.62f, 0.3f))));
+            var look = hinge.gameObject.AddComponent<GazeTarget>();
+            look.useRay = true;
+            look.dwell = 0f;           // 닿는 즉시 (지속 응시 없음)
+            look.maxDistance = 5f;
+            look.active = false;
+
+            NoCol(Child(PrimitiveType.Sphere, DoorBellName, t, new Vector3(DoorLeafSize.x / 2f, DoorLeafSize.y + 0.08f, -0.02f), Quaternion.identity, Vector3.one * 0.06f, Mat("출입문 종 (그레이박스)", new Color(0.75f, 0.62f, 0.3f))));
+            // 밤 바깥: 문짝 뒤, 정면 벽 앞면(z 1.425)보다 4mm 앞. 쿼드 앞면이 플레이어(-z)를 본다
+            NoCol(Child(PrimitiveType.Quad, "문 바깥 (밤 어둠, 문이 열리면 보임)", t, new Vector3(DoorLeafSize.x / 2f, DoorLeafSize.y / 2f, DoorLeafSize.z / 2f + 0.001f), Quaternion.identity, new Vector3(DoorLeafSize.x - 0.02f, DoorLeafSize.y - 0.02f, 1f), Mat("문 바깥 밤 (그레이박스)", new Color(0.02f, 0.03f, 0.06f))));
+            return root;
+        }
+
+        static Transform PlaceDoor(Transform env)
+        {
+            var door = PlacePrefab(DoorPrefabPath, BuildDoorGraybox, env, DoorHingePos, Quaternion.identity, DoorInstanceName);
+            lastDoor = door.transform;
+            return lastDoor;
+        }
+
+        // ---- 프롤로그 연결 (씬 만들기와 「열린 씬에 7주차 프롤로그 반영」이 같이 쓴다) ----
+
+        static void WireToolbox(PrologueController pc, Transform box)
+        {
+            var hinge = FindDeep(box, LidHingeName);
+            pc.lid = hinge != null ? hinge.GetComponent<LidHinge>() : null;
+            pc.lidHandle = FindDeep(box, LidHandleName);
+            pc.toolboxCenter = FindDeep(box, ToolboxCenterName);
+            pc.toolSlots = new FitSocket[ToolKeys.Length];
+            pc.slotGlows = new Renderer[ToolKeys.Length];
+            for (int i = 0; i < ToolKeys.Length; i++)
+            {
+                var s = FindDeep(box, SlotName(i));
+                var g = FindDeep(box, SlotGlowName(i));
+                pc.toolSlots[i] = s != null ? s.GetComponent<FitSocket>() : null;
+                pc.slotGlows[i] = g != null ? g.GetComponent<Renderer>() : null;
+                if (pc.toolSlots[i] == null) Debug.LogWarning($"[프롤로그 연결] 도구 상자에서 '{SlotName(i)}'를 찾지 못함");
+            }
+            if (pc.lid == null) Debug.LogWarning($"[프롤로그 연결] 도구 상자에서 '{LidHingeName}'(LidHinge)를 찾지 못함");
+        }
+
+        static void WireTools(PrologueController pc, Transform root)
+        {
+            pc.toolGlows = new Renderer[ToolKeys.Length];
+            for (int i = 0; i < ToolKeys.Length; i++)
+            {
+                var tool = FindDeep(root, ToolName(i));
+                var g = tool != null ? FindDeep(tool, ToolGlowName(i)) : null;
+                pc.toolGlows[i] = g != null ? g.GetComponent<Renderer>() : null;
+            }
+        }
+
+        static void WireDoor(PrologueController pc, Transform door)
+        {
+            var hinge = FindDeep(door, DoorHingeName);
+            pc.doorHinge = hinge;
+            pc.doorLook = hinge != null ? hinge.GetComponent<GazeTarget>() : null;
+            pc.doorClosedEuler = hinge != null ? hinge.localEulerAngles : Vector3.zero;
+            pc.doorBell = FindDeep(door, DoorBellName);
+            pc.doorHandle = FindDeep(door, DoorHandleName);
+            if (pc.doorLook == null) Debug.LogWarning($"[프롤로그 연결] 출입문에서 '{DoorHingeName}'(GazeTarget)를 찾지 못함");
+        }
+
+        // 이미 만든 씬(신주연 아트 배치 포함)에 7주차 P0 프롤로그를 반영한다. 씬을 다시 만들면 손으로 배치한 아트가 사라지므로 이 메뉴를 쓴다.
+        //  - 프롤로그 아래 트레이·홈·도구 자리·도구함(뚜껑·메모 포함)을 지우고 도구 상자 프리팹을 놓는다. 도구 4개는 지우지 않고 자리만 옮긴다
+        //  - 공간의 「정면 출입문」「출입문 종」을 지우고 출입문 프리팹을 놓는다
+        //  - PrologueController·GameFlow(종)·HintDirector(프롤로그)·조작 피드백 소리를 다시 연결한다. 여러 번 실행해도 같다
+        [MenuItem("도깨비/열린 씬에 7주차 프롤로그 반영 (도구 상자·출입문, 12월 5일)")]
+        public static void ApplyPrologueWeek7ToOpenScene()
+        {
+            mats.Clear();
+            EnsureFolder(MatDir);
+            var pc = Object.FindFirstObjectByType<PrologueController>(FindObjectsInactive.Include);
+            var env = GameObject.Find("공간 (회색 박스)");
+            if (pc == null || env == null) { Debug.LogWarning("[7주차 프롤로그] PrologueController 또는 '공간 (회색 박스)'를 찾지 못함. Game_Logic 씬을 열고 다시 실행"); return; }
+            var log = new System.Text.StringBuilder("[7주차 프롤로그]");
+            var root = pc.transform;
+
+            // 1. 옛 트레이·도구함 지우기 (도구는 남긴다)
+            int removed = 0;
+            var doomed = new List<GameObject>();
+            foreach (Transform c in root)
+            {
+                string n = c.name;
+                if (n == "도구·부품 트레이" || n == "도구함" || n == "도구함 뚜껑 경첩" || n == ToolboxInstanceName
+                    || n.StartsWith("홈 - ") || n.StartsWith("홈 빛 - ") || n.StartsWith("도구 자리 - "))
+                    doomed.Add(c.gameObject);
+            }
+            foreach (var go in doomed) { Undo.DestroyObjectImmediate(go); removed++; }
+            log.Append($" 옛 트레이·도구함 {removed}개 지움.");
+
+            // 2. 도구 상자 프리팹 + 도구 자리 옮기기
+            var box = PlacePrefab(ToolboxPrefabPath, BuildToolboxGraybox, root, ToolboxPos, Quaternion.identity, ToolboxInstanceName);
+            Undo.RegisterCreatedObjectUndo(box, "7주차 프롤로그");
+            var toolPos = ToolStartPos;
+            for (int i = 0; i < ToolKeys.Length; i++)
+            {
+                var tool = FindDeep(root, ToolName(i));
+                if (tool == null) { log.Append($" '{ToolName(i)}' 없음."); continue; }
+                Undo.RecordObject(tool, "7주차 프롤로그");
+                tool.SetPositionAndRotation(toolPos[i], Quaternion.Euler(0f, ToolStartYaw[i], 0f));
+            }
+            WireToolbox(pc, box.transform);
+            WireTools(pc, root);
+            log.Append($" 도구 상자 놓음({ToolboxPos.x:0.00}, {ToolboxPos.z:0.00}), 도구 4개 매트 위로.");
+
+            // 3. 출입문 프리팹
+            foreach (var oldName in new[] { "정면 출입문", "출입문 종", DoorInstanceName })
+            {
+                var old = env.transform.Find(oldName);
+                if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+            }
+            var door = PlaceDoor(env.transform);
+            Undo.RegisterCreatedObjectUndo(door.gameObject, "7주차 프롤로그");
+            WireDoor(pc, door);
+            log.Append(" 출입문 프리팹 놓음.");
+
+            // 4. 다른 연결
+            var flow = Object.FindFirstObjectByType<GameFlow>(FindObjectsInactive.Include);
+            if (flow != null) { flow.doorBell = pc.doorBell; EditorUtility.SetDirty(flow); }
+            var hints = Object.FindFirstObjectByType<HintDirector>(FindObjectsInactive.Include);
+            if (hints != null) { hints.prologue = pc; EditorUtility.SetDirty(hints); }
+            var feedback = Object.FindFirstObjectByType<FeedbackAudio>(FindObjectsInactive.Include);
+            if (feedback != null)
+            {
+                foreach (var spot in feedback.items) if (spot != null && spot.itemId == "prologue") spot.where = box.transform;
+                EditorUtility.SetDirty(feedback);
+            }
+            EditorUtility.SetDirty(pc);
+            log.Append($" 연결: GameFlow 종 {(flow != null ? "O" : "X")}, 힌트 {(hints != null ? "O" : "X")}, 피드백 소리 {(feedback != null ? "O" : "X")}.");
+
+            AssetDatabase.SaveAssets();
+            var scene = pc.gameObject.scene;
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            log.Append($" 저장: {scene.path}");
+            Debug.Log(log.ToString());
         }
 
         // ================= 곰 인형 =================
@@ -1291,23 +1524,7 @@ namespace Dokkaebi.EditorTools
         static readonly Vector2 MemoUvOffset = new Vector2(95f / 1536f, (768f - 599f) / 768f);
         static readonly Vector3 MemoLidOpen = new Vector3(117f, 0f, 0f);
         static readonly Color MemoTint = Color.white; // 평소 밝기 = 손글씨 텍스처 색 그대로. 0.72는 리니어 색 공간에서 곱해져 종이가 혼자 어둡고 흐리게 보였음 (12/3 실기 확인)
-        const float MemoGlowGap = 0.002f, MemoGlowWidth = 0.003f;
-        const string MemoGlowName = "메모 빛 테두리 (10초 안 볼 때)";
-
-        static GameObject BuildMemoGlowFrame(Transform memo)
-        {
-            var root = new GameObject(MemoGlowName);
-            root.transform.SetParent(memo, false);
-            var mat = TransparentMat("메모 빛 테두리", new Color(1f, 0.88f, 0.55f, 0.55f));
-            float hw = MemoPaperSize.x / 2f + MemoGlowGap + MemoGlowWidth / 2f, hh = MemoPaperSize.y / 2f + MemoGlowGap + MemoGlowWidth / 2f;
-            float lenX = MemoPaperSize.x + 2f * (MemoGlowGap + MemoGlowWidth), lenY = MemoPaperSize.y + 2f * MemoGlowGap;
-            NoCol(Child(PrimitiveType.Quad, "위", root.transform, new Vector3(0f, hh, 0f), Quaternion.identity, new Vector3(lenX, MemoGlowWidth, 1f), mat));
-            NoCol(Child(PrimitiveType.Quad, "아래", root.transform, new Vector3(0f, -hh, 0f), Quaternion.identity, new Vector3(lenX, MemoGlowWidth, 1f), mat));
-            NoCol(Child(PrimitiveType.Quad, "왼쪽", root.transform, new Vector3(-hw, 0f, 0f), Quaternion.identity, new Vector3(MemoGlowWidth, lenY, 1f), mat));
-            NoCol(Child(PrimitiveType.Quad, "오른쪽", root.transform, new Vector3(hw, 0f, 0f), Quaternion.identity, new Vector3(MemoGlowWidth, lenY, 1f), mat));
-            root.SetActive(false);
-            return root;
-        }
+        // 메모 빛 테두리(10초 안 볼 때)는 7주차 P0에서 삭제 (메모 읽기는 판정·시스템 없음)
 
         static Material MemoMat(Texture2D tex)
         {
@@ -1391,17 +1608,14 @@ namespace Dokkaebi.EditorTools
                     follow.baseTint = MemoTint;
                     EditorUtility.SetDirty(paperT); EditorUtility.SetDirty(paperT.GetComponent<Renderer>()); EditorUtility.SetDirty(follow);
                 }
-                var pc = Object.FindFirstObjectByType<PrologueController>();
-                // 옛 빛 판(종이 뒤 큰 판)을 지우고 얇은 테두리로 바꾼다
-                foreach (var oldName in new[] { "메모 은은한 빛 (10초 안 볼 때)", MemoGlowName })
+                // 7주차 P0(12/5): 메모는 판정·빛 없이 붙어 있기만 하므로 빛 테두리는 지우기만 한다 (뚜껑 각도는 LidHinge.fullAngle)
+                foreach (var oldName in new[] { "메모 은은한 빛 (10초 안 볼 때)", "메모 빛 테두리 (10초 안 볼 때)" })
                 {
                     var old = memoGo.transform.Find(oldName);
                     if (old != null) Object.DestroyImmediate(old.gameObject);
                 }
-                var frame = BuildMemoGlowFrame(memoGo.transform);
-                if (pc != null) { pc.lidOpenEuler = MemoLidOpen; pc.memoGlow = frame; EditorUtility.SetDirty(pc); }
                 if (!scene.IsValid()) scene = memoGo.scene;
-                log.Append(tex != null ? " 메모: 원본 손글씨·방 조명 따라 밝기·얇은 빛 테두리·뚜껑 117°." : $" 메모 텍스처 없음({MemoTexPath}).");
+                log.Append(tex != null ? " 메모: 원본 손글씨·방 조명 따라 밝기." : $" 메모 텍스처 없음({MemoTexPath}).");
             }
             else log.Append(" 메모 못 찾음.");
 

@@ -4,48 +4,78 @@ using UnityEngine;
 
 namespace Dokkaebi
 {
-    // 프롤로그 (기획서 10장, 프롤로그 연출 정의서 v0.1)
-    //  EP0-02 도구 정리: 도구 4개를 트레이의 같은 모양 홈에 넣는다. 순서 자유(Q-169), 틀린 홈은 튕김(Q-170), 맞으면 고정(Q-171)
-    //  EP0-03 할머니 메모 확인: 마지막 도구를 놓으면 도구함 뚜껑이 저절로 열리고, 메모에 시선 2초 → 종소리
-    //  EP0-01 스탠드 점등(0~5초)은 GameFlow.Boot에서 한 뒤 Begin을 부른다
-    //  홈 빛 힌트 (11/25, 실행 확인 '도구 정리에 힌트가 없어 막힘'): 도구를 하나도 더 넣지 못한 채 slotHintDelay초가 지나면
-    //    아직 빈 홈에 홈 모양 빛이 희미하게 켜진다. 그 홈에 맞는 도구를 들고 가까이 가면 진해진다 (처리 자리 빛 윤곽 UI-05와 같은 방식 →
-    //    '모양 빛 = 놓는 자리'를 여기서 먼저 익힌다). 도구를 하나 넣으면 다시 센다. 만지기만 해서는 다시 세지 않는다 (곰 인형 힌트와 같은 규칙)
-    //  도구 빛 (11/25 추가, '무엇을 넣어야 하는지 모를 수 있다'): 같은 때 아직 넣지 않은 도구도 은은하게 숨 쉬듯 빛난다.
-    //    도구를 손에 들면 그 도구의 빛은 꺼지고, 대신 맞는 홈의 빛이 가까울수록 진해진다
+    // 프롤로그 (기획서 10장, 프롤로그 연출 정의서 v0.1 → 7주차 P0 대폭 수정, 12/5 작업 지침)
+    //  7주차 흐름: 상자 열기 → 메모 읽기 → 도구 정리 → 문소리(띵동) → 문 열림 → 첫째 밤 시작
+    //   ① 상자 열기: 트레이·도구함 두 개를 도구 상자 하나로 합쳤다. 상자는 조금 열린 채 시작하고, 뚜껑을 잡고 위로 올리면 열린다 (LidHinge)
+    //      이 단계부터 힌트 시스템(HintDirector)을 그대로 적용한다: 단계 1 = 상자 열기, 2 = 도구 정리, 3 = 문 보기
+    //   ② 메모 읽기: 판정·시스템 없음. 뚜껑 안쪽에 할머니 메모가 붙어 있기만 하다 (이전 EP0-03 '시선 2초 → 종소리'와 10초 메모 빛 삭제)
+    //   ③ 도구 정리 (EP0-02): 이전과 같이 도구 4개를 상자 안 같은 모양 홈에 넣는다. 순서 자유(Q-169), 틀린 홈은 튕김(Q-170), 맞으면 고정(Q-171)
+    //      판정 허용 범위는 FitSocket 값으로 완화했다 (위치 2→4cm, 각도 20→40°, 빌더 ToolSlot* 상수)
+    //   ④ 도구를 다 넣으면 띵동(출입문 종) → 문을 보면 문이 열리고 도깨비가 나온다. 문 보기는 카메라 정면 레이가 문에 닿는 즉시 (GazeTarget useRay, dwell 0)
+    //      띵동 소리는 아직 자리표시 (SoundBank_Placeholder의 DoorBell = Audio/Placeholder/SFX_DoorBell.wav).
+    //      신주연 효과음 폴더에 Audio/SFX/SFX_Door_Bell/shopdoorbell.WAV·「문 종소리.WAV」가 있으나 '띵동'인지 확인 전이라 연결하지 않았다
+    //  EP0-01 스탠드 점등(0~5초)은 GameFlow.Boot에서 한 뒤 Begin을 부른다. 도깨비 등장은 OnFinished를 받은 GameFlow가 한다
+    //  홈·도구 빛 (11/25): 아직 빈 홈에 홈 모양 빛, 아직 넣지 않은 도구는 숨 쉬듯 빛. 도구를 들면 그 도구 빛은 꺼지고 맞는 홈 빛이 가까울수록 진해진다.
+    //    7주차부터 이 빛은 자체 타이머(10초)가 아니라 HintDirector 2단계 신호(HintCue)로 켜진다 (힌트 시스템 하나로 통일)
     public class PrologueController : MonoBehaviour
     {
-        public FitSocket[] toolSlots;
-        [Tooltip("도구함 뚜껑 (경첩이 원점)")]
-        public Transform lid;
-        public Vector3 lidOpenEuler = new Vector3(100f, 0f, 0f);
-        public float lidOpenTime = 1f;
-        public GazeTarget memo;
-        [Tooltip("10초 동안 메모를 보지 않으면 은은하게 빛나게 할 오브젝트 (Q-172)")]
-        public GameObject memoGlow;
+        public enum Stage { None, Lid, Tidy, Door, Opening, Done }
 
-        [Header("홈 빛 힌트 (11/25)")]
+        [Header("① 상자 열기")]
+        [Tooltip("도구 상자 뚜껑 경첩 (뚜껑 안쪽에 메모가 붙어 있다)")]
+        public LidHinge lid;
+        [Tooltip("뚜껑 앞 가장자리 손잡이 (힌트 3단계 빛 점 자리)")]
+        public Transform lidHandle;
+
+        [Header("③ 도구 정리")]
+        public FitSocket[] toolSlots;
         [Tooltip("toolSlots와 같은 순서. 홈 모양의 반투명 판")]
         public Renderer[] slotGlows = new Renderer[0];
         [Tooltip("toolSlots와 같은 순서. 각 도구를 감싸는 반투명 상자 (도구의 자식)")]
         public Renderer[] toolGlows = new Renderer[0];
         [Tooltip("도구 빛이 숨 쉬듯 밝아졌다 어두워지는 주기 (초)")]
         public float toolGlowPeriod = 1.6f;
-        [Tooltip("진행 없이 이 시간(초)이 지나면 빈 홈이 빛난다 (곰 인형 힌트 1단계 시작값과 같게)")]
-        public float slotHintDelay = 10f;
         [Range(0f, 1f)] public float glowFarAlpha = 0.18f;
         [Range(0f, 1f)] public float glowNearAlpha = 0.6f;
         [Tooltip("맞는 도구가 이 거리(m)보다 멀면 가장 희미하게, nearDistance 안이면 가장 진하게")]
         public float glowFarDistance = 0.5f;
         public float glowNearDistance = 0.1f;
 
+        [Header("④ 문소리 → 문 열림")]
+        [Tooltip("출입문 종 (띵동 소리 위치)")]
+        public Transform doorBell;
+        [Tooltip("문 보기 판정 (GazeTarget, useRay·dwell 0). 문 경첩에 붙이고 문짝 충돌체를 맞힌다")]
+        public GazeTarget doorLook;
+        [Tooltip("문 경첩 (돌아가는 부분)")]
+        public Transform doorHinge;
+        [Tooltip("닫힌 문 경첩의 로컬 회전")]
+        public Vector3 doorClosedEuler = Vector3.zero;
+        [Tooltip("열린 문 경첩의 로컬 회전. 음수 Y = 바깥(벽 너머)으로 열림")]
+        public Vector3 doorOpenEuler = new Vector3(0f, -75f, 0f);
+        public float doorOpenTime = 1.2f;
+        [Tooltip("띵동 뒤 문 보기 판정을 켜기까지 (초). 띵동 전에 이미 문을 보고 있었다면 소리를 들은 뒤 열리게")]
+        public float lookDelayAfterBell = 0.4f;
+        [Tooltip("문 손잡이 (힌트 3단계 빛 점 자리)")]
+        public Transform doorHandle;
+
+        [Header("힌트 부위 (HintDirector 1단계 스포트라이트)")]
+        [Tooltip("도구 상자 가운데 (상자 열기·도구 정리 단계에서 비춘다)")]
+        public Transform toolboxCenter;
+        public float toolboxRadius = 0.2f;
+        public float doorRadius = 0.5f;
+        [Tooltip("힌트 2단계: 상자 열기 단계에서 뚜껑이 들썩이는 각도 (도)")]
+        public float lidWiggleAngle = 6f;
+
+        public Stage Current { get; private set; }
         public bool Finished { get; private set; }
         public event Action OnFinished;
 
+        // HintDirector가 읽는 '막힘 단계' (0 = 힌트 없음)
+        public int HintStep => Current == Stage.Lid ? 1 : Current == Stage.Tidy ? 2 : Current == Stage.Door ? 3 : 0;
+        public static readonly string[] HintStepNames = { "상자 열기", "도구 정리", "문 보기" };
+
         int placed;
-        bool tidying;
-        float idle;
-        bool hintShown;
+        bool glowHint;
         MaterialPropertyBlock block;
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -57,64 +87,170 @@ namespace Dokkaebi
 
         void OnEnable()
         {
-            foreach (var s in toolSlots) if (s != null) s.Fitted += OnToolFitted;
-            if (memo != null) memo.OnConfirmed += OnMemoConfirmed;
+            if (toolSlots != null) foreach (var s in toolSlots) if (s != null) s.Fitted += OnToolFitted;
+            if (lid != null) lid.OnOpened += OnLidOpened;
+            if (doorLook != null) doorLook.OnConfirmed += OnDoorLooked;
         }
 
         void OnDisable()
         {
-            foreach (var s in toolSlots) if (s != null) s.Fitted -= OnToolFitted;
-            if (memo != null) memo.OnConfirmed -= OnMemoConfirmed;
+            if (toolSlots != null) foreach (var s in toolSlots) if (s != null) s.Fitted -= OnToolFitted;
+            if (lid != null) lid.OnOpened -= OnLidOpened;
+            if (doorLook != null) doorLook.OnConfirmed -= OnDoorLooked;
         }
 
         public void Begin()
         {
             placed = 0;
-            foreach (var s in toolSlots) if (s != null) s.active = true;
-            if (memoGlow != null) memoGlow.SetActive(false);
-            tidying = true; idle = 0f; hintShown = false; SetGlows(false);
-            Debug.Log("[프롤로그] 시작: 도구 4개를 트레이 홈에 정리");
+            Finished = false;
+            glowHint = false;
+            SetGlows(false);
+            if (toolSlots != null) foreach (var s in toolSlots) if (s != null) s.active = false;
+            if (doorLook != null) { doorLook.active = false; doorLook.useRay = true; doorLook.dwell = 0f; }
+            CloseDoor();
+            Current = Stage.Lid;
+            if (lid != null) { lid.ResetLid(); lid.allowGrab = true; }
+            else { Debug.LogWarning("[프롤로그] 도구 상자 뚜껑(LidHinge)이 없어 상자 열기를 건너뜀"); StartTidy(); return; }
+            Debug.Log("[프롤로그] 시작: ① 조금 열린 도구 상자의 뚜껑을 들어 올린다");
+        }
+
+        // ---- ① 상자 열기 → ② 메모(판정 없음) → ③ 도구 정리 ----
+
+        void OnLidOpened(LidHinge h)
+        {
+            if (Current != Stage.Lid) return;
+            Debug.Log("[프롤로그] 상자 열림 → ② 뚜껑 안쪽 메모(판정 없음) · ③ 도구 정리 시작");
+            StartTidy();
+        }
+
+        void StartTidy()
+        {
+            Current = Stage.Tidy;
+            glowHint = false;
+            SetGlows(false);
+            if (toolSlots != null) foreach (var s in toolSlots) if (s != null) s.active = true;
         }
 
         void OnToolFitted(FitSocket slot, Grabbable tool)
         {
+            if (Current != Stage.Tidy) return;
             placed++;
             Debug.Log($"[프롤로그] 도구 정리 {placed}/{toolSlots.Length}");
-            // 진행했으니 처음부터 다시 센다. 이미 켜진 빛은 끈다 (넣은 홈은 다시 켜지지 않는다)
-            idle = 0f; hintShown = false; SetGlows(false);
-            if (placed >= toolSlots.Length) { tidying = false; StartCoroutine(OpenLid()); }
+            // 진행했으니 켜진 빛은 끈다 (힌트 타이머는 HintDirector가 부품 결합 이벤트로 처음부터 센다)
+            glowHint = false;
+            SetGlows(false);
+            if (placed >= toolSlots.Length) StartCoroutine(BellThenDoor());
         }
 
-        IEnumerator OpenLid()
+        // ---- ④ 띵동 → 문 보기 → 문 열림 ----
+
+        IEnumerator BellThenDoor()
         {
-            if (lid != null)
+            Current = Stage.Door;
+            RingBell();
+            Debug.Log("[프롤로그] 도구 정리 끝 → 띵동 (자리표시 소리). 문을 보면 열린다");
+            yield return new WaitForSeconds(lookDelayAfterBell);
+            if (doorLook != null) doorLook.Activate();
+            else { Debug.LogWarning("[프롤로그] 문 보기 판정(GazeTarget)이 없어 바로 문을 연다"); OnDoorLooked(); }
+        }
+
+        void RingBell()
+        {
+            Sfx.Play(SfxKey.DoorBell, doorBell != null ? doorBell.position : transform.position + Vector3.forward);
+        }
+
+        void OnDoorLooked()
+        {
+            if (Current != Stage.Door) return;
+            Current = Stage.Opening;
+            Debug.Log("[프롤로그] 문을 봄 → 문 열림");
+            StartCoroutine(OpenDoorThenFinish());
+        }
+
+        IEnumerator OpenDoorThenFinish()
+        {
+            if (doorHinge != null)
             {
-                Quaternion from = lid.localRotation;
-                Quaternion to = Quaternion.Euler(lidOpenEuler);
-                for (float t = 0f; t < lidOpenTime; t += Time.deltaTime)
+                Quaternion from = doorHinge.localRotation;
+                Quaternion to = Quaternion.Euler(doorOpenEuler);
+                for (float t = 0f; t < doorOpenTime; t += Time.deltaTime)
                 {
-                    lid.localRotation = Quaternion.Slerp(from, to, Mathf.SmoothStep(0f, 1f, t / lidOpenTime));
+                    doorHinge.localRotation = Quaternion.Slerp(from, to, Mathf.SmoothStep(0f, 1f, t / doorOpenTime));
                     yield return null;
                 }
-                lid.localRotation = to;
+                doorHinge.localRotation = to;
             }
-            Debug.Log("[프롤로그] 도구함 뚜껑이 열림 → 메모에 시선 2초");
-            if (memo != null) memo.Activate();
-
-            for (float t = 0f; t < 10f && memo != null && !memo.Confirmed; t += Time.deltaTime) yield return null;
-            if (memo != null && !memo.Confirmed && memoGlow != null) memoGlow.SetActive(true);
+            Current = Stage.Done;
+            Finished = true;
+            Debug.Log("[프롤로그] 끝 → 첫째 밤 (도깨비 등장)");
+            OnFinished?.Invoke();
         }
+
+        // 밤 전환 암전 때 GameFlow가 부른다 (다음 밤 손님을 위해 문을 닫아 둔다)
+        public void CloseDoor()
+        {
+            if (doorHinge != null) doorHinge.localRotation = Quaternion.Euler(doorClosedEuler);
+        }
+
+        // ---- 힌트 연결 (HintDirector가 부른다) ----
+
+        // 1단계 스포트라이트로 비출 부위
+        public bool HintRegion(int step, out Vector3 center, out float radius)
+        {
+            center = Vector3.zero;
+            radius = toolboxRadius;
+            if (step == 1 || step == 2)
+            {
+                var c = toolboxCenter != null ? toolboxCenter : lid != null ? lid.transform : null;
+                if (c == null) return false;
+                center = c.position;
+                return true;
+            }
+            if (step == 3 && doorHinge != null)
+            {
+                radius = doorRadius;
+                var col = doorHinge.GetComponentInChildren<Collider>();
+                center = col != null ? col.bounds.center : doorHinge.position;
+                return true;
+            }
+            return false;
+        }
+
+        // 3단계 빛 점 자리: 뚜껑 손잡이 / 아직 빈 홈 하나 / 문 손잡이
+        public Transform HintTarget(int step)
+        {
+            if (step == 1) return lidHandle != null ? lidHandle : lid != null ? lid.transform : null;
+            if (step == 2 && toolSlots != null)
+            {
+                foreach (var s in toolSlots) if (s != null && !s.IsFilled) return s.transform;
+                return null;
+            }
+            if (step == 3) return doorHandle != null ? doorHandle : doorHinge;
+            return null;
+        }
+
+        // 2단계 신호 (프롤로그에는 힌트 대사가 없다): 뚜껑이 들썩 / 홈·도구 빛 / 띵동 다시
+        public void HintCue(int step)
+        {
+            switch (step)
+            {
+                case 1: if (lid != null) lid.Wiggle(lidWiggleAngle); break;
+                case 2: glowHint = true; break;
+                case 3: RingBell(); break;
+            }
+        }
+
+        public void ClearHintCue()
+        {
+            glowHint = false;
+            SetGlows(false);
+        }
+
+        // ---- 홈·도구 빛 (11/25, 7주차부터 힌트 2단계에서 켜짐) ----
 
         void Update()
         {
-            if (!tidying || slotGlows == null || slotGlows.Length == 0) return;
-            idle += Time.deltaTime;
-            if (!hintShown && idle >= slotHintDelay)
-            {
-                hintShown = true;
-                Debug.Log($"[프롤로그] {idle:0.#}초 무진행 → 빈 홈 빛 힌트");
-            }
-            if (!hintShown) return;
+            if (Current != Stage.Tidy || !glowHint) return;
             // 아직 넣지 않은 도구: 들고 있지 않을 때만 숨 쉬듯 빛난다
             float breathe = 0.5f + 0.5f * Mathf.Sin(Time.time * Mathf.PI * 2f / Mathf.Max(0.1f, toolGlowPeriod));
             for (int i = 0; toolGlows != null && i < toolGlows.Length && i < toolSlots.Length; i++)
@@ -133,7 +269,7 @@ namespace Dokkaebi
                 r.SetPropertyBlock(block);
             }
 
-            for (int i = 0; i < slotGlows.Length && i < toolSlots.Length; i++)
+            for (int i = 0; slotGlows != null && i < slotGlows.Length && i < toolSlots.Length; i++)
             {
                 var r = slotGlows[i];
                 var s = toolSlots[i];
@@ -160,26 +296,29 @@ namespace Dokkaebi
             if (toolGlows != null) foreach (var r in toolGlows) if (r != null) r.gameObject.SetActive(on);
         }
 
-        void OnMemoConfirmed()
+        // ---- 에디터 확인용 (N 키: 상자 열기 → 도구 정리 → 문 보기 순서로 한 단계씩) ----
+        public void DebugAdvance()
         {
-            if (Finished) return;
-            Finished = true;
-            if (memoGlow != null) memoGlow.SetActive(false);
-            Debug.Log("[프롤로그] 메모 확인 → 출입문 종소리");
-            OnFinished?.Invoke();
-        }
-
-        // ---- 에디터 확인용 ----
-        public void DebugPlaceAllTools()
-        {
-            foreach (var s in toolSlots)
+            switch (Current)
             {
-                if (s == null || s.IsFilled) continue;
-                foreach (var g in Grabbable.All)
-                    if (g.key == s.acceptKey && !g.Locked) { s.Fit(g); break; }
+                case Stage.Lid:
+                    if (lid != null) lid.ForceOpen();
+                    break;
+                case Stage.Tidy:
+                    foreach (var s in toolSlots)
+                    {
+                        if (s == null || s.IsFilled) continue;
+                        foreach (var g in Grabbable.All)
+                            if (g.key == s.acceptKey && !g.Locked) { s.Fit(g); break; }
+                    }
+                    break;
+                case Stage.Door:
+                    if (doorLook != null && doorLook.active) doorLook.ForceConfirm();
+                    break;
+                default:
+                    Debug.Log($"[확인용] 프롤로그 {Current}: 기다리면 다음으로 넘어감");
+                    break;
             }
         }
-
-        public void DebugConfirmMemo() { if (memo != null) memo.ForceConfirm(); }
     }
 }

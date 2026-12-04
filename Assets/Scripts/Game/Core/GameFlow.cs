@@ -9,6 +9,7 @@ namespace Dokkaebi
     // 3주차 알파 흐름: 앱 시작 → 프롤로그 → 첫째 밤(곰 인형) S1~S6 → 둘째 밤 S1 자리 (거울은 1월).
     //  Boot  : 검은 화면에서 작업대 높이 측정(SYS-01) → 스탠드 점등(EP0-01)
     //  S1 의뢰: 출입문 종 → 도깨비 등장(NPC-01) → D01 + 고유음 → 물건으로 변신(NPC-02)
+    //   7주차 P0(12/5): 첫째 밤 종(띵동)과 문 열림은 프롤로그 끝에서 한다 (도구 정리 → 띵동 → 문을 보면 열림). 여기서는 열린 문 앞에 도깨비가 나온다
     //  S2 수선: 단계마다 기억 소리 한 겹 (MEM-01·02, MemorySoundLayers가 단계 완료 이벤트를 듣는다)
     //  S3 기억: 수선 완료(숨 쉬듯 움직임 + 따뜻한 소리) → 소리 교차 페이드(MEM-03) → 감정 조명(MEM-04) → 기억 영상(MEM-05·06·07)
     //  S4 처리 요청: P01 → 도깨비로 돌아옴 → D02 → 다시 물건으로
@@ -195,9 +196,9 @@ namespace Dokkaebi
             GameEvents.RaiseNightStarted(Night, bearData != null ? bearData.nightLabel : "첫째 밤");
             SetState(NightState.S1_Request);
 
-            // 출입문 종 → 도깨비 등장 (NPC-01)
-            Sfx.Play(SfxKey.DoorBell, doorBell != null ? doorBell.position : Vector3.forward);
-            yield return new WaitForSeconds(0.6f);
+            // 도깨비 등장 (NPC-01). 띵동과 문 열림은 프롤로그가 이미 했다 (7주차 P0). 프롤로그 없이 시작하면 여기서 종을 울린다
+            if (prologue == null || !prologue.Finished) Sfx.Play(SfxKey.DoorBell, doorBell != null ? doorBell.position : Vector3.forward);
+            yield return new WaitForSeconds(0.3f);
             if (dokkaebi != null) yield return WithTimeout(dokkaebi.Appear(), dokkaebi.appearTime, "도깨비 등장");
 
             // D01 + 고유음 (NPC-04). 고유음은 대사 표시(DialogueDisplay)가 도깨비 대사마다 낸다.
@@ -367,6 +368,8 @@ namespace Dokkaebi
                 {
                     // 반환한 곰 인형은 주인에게 돌아갔으므로 암전 때 사라진다 (D172)
                     if (returned != null) returned.gameObject.SetActive(false);
+                    // 프롤로그에서 연 출입문은 암전 때 닫아 둔다 (다음 밤 손님, 7주차 P0)
+                    if (prologue != null) prologue.CloseDoor();
                 }), transition.TotalLength, "밤 전환");
             }
 
@@ -384,8 +387,7 @@ namespace Dokkaebi
             switch (State)
             {
                 case NightState.Prologue:
-                    if (!AllToolsPlaced()) prologue.DebugPlaceAllTools();
-                    else prologue.DebugConfirmMemo();
+                    prologue.DebugAdvance(); // 상자 열기 → 도구 정리 → 문 보기 (7주차)
                     break;
                 case NightState.S2_Repair:
                     bear.DebugCompleteCurrent();
@@ -409,10 +411,5 @@ namespace Dokkaebi
             w.TryReceive(bear.bear);
         }
 
-        bool AllToolsPlaced()
-        {
-            foreach (var s in prologue.toolSlots) if (s != null && !s.IsFilled) return false;
-            return true;
-        }
     }
 }
