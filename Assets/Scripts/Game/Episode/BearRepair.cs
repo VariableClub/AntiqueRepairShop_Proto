@@ -185,6 +185,7 @@ namespace Dokkaebi
         void ApplyStep()
         {
             int s = CurrentStep;
+            Grabbable.SetRepairStep(s); // 솜(3단계)·바늘(5단계)은 그 단계에서만 잡힌다 (12/5)
             if (shake != null) shake.active = s >= 1 && s <= 5; // 흔들기 자체는 계속 가능 (Q-045, Q-179 '흔들기는 소리만')
             if (buttonPull != null) buttonPull.active = s == 1 || s == 2;
             if (notePull != null) notePull.active = s == 1 || s == 2;

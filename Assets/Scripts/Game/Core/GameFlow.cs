@@ -120,6 +120,8 @@ namespace Dokkaebi
             bool freeze = s == NightState.S3_Memory || s == NightState.S6_Transition || s == NightState.Boot;
 
             Grabbable.SetGate(tools, items, parts, freeze);
+            // 단계 제한 물건(솜·바늘)은 S2 수선의 해당 단계에서만 (12/5). S2에 들어가면 BearRepair가 단계 번호를 다시 정한다
+            Grabbable.SetRepairStep(s == NightState.S2_Repair && bear != null ? bear.CurrentStep : 0);
             Grabbable.ForEach(g =>
             {
                 g.SetFrozen(freeze);

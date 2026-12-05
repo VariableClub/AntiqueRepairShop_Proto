@@ -66,6 +66,8 @@ namespace Dokkaebi
 
         void Awake()
         {
+            // 바늘은 이 단계(5단계 바느질)에서만 잡힌다 (12/5 실행 확인: 프롤로그에서 바늘만 만짐)
+            if (needle != null) needle.SetOnlyInRepairStep(step);
             block = new MaterialPropertyBlock();
             int n = holes != null ? holes.Length : 0;
             holeScales = new Vector3[n];

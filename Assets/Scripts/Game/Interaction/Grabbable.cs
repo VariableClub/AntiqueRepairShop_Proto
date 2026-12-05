@@ -32,7 +32,18 @@ namespace Dokkaebi
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { gateKnown = false; }
+        static void ResetStatics() { gateKnown = false; repairStep = 0; }
+
+        // 수선 단계별 잡기 (12/5 실행 확인 '프롤로그에서 도구 정리는 안 하고 솜·바늘만 만짐' → 해당 단계에서만 잡히게).
+        //  onlyInRepairStep이 0이 아닌 물건은 지금 수선 단계(repairStep)가 그 값일 때만 잡힌다 (솜 3단계, 바늘 5단계).
+        //  repairStep은 BearRepair가 단계를 바꿀 때, GameFlow가 상태를 바꿀 때(S2가 아니면 0) 정한다. 상태 규칙(SetAllowed)과 둘 다 맞아야 잡힌다
+        static int repairStep;
+        public static void SetRepairStep(int step)
+        {
+            if (repairStep == step) return;
+            repairStep = step;
+            ForEach(g => g.ApplyEnabled());
+        }
 
         // 새로 생긴 물건에 지금 상태의 잡기·물리 규칙을 적용한다
         public void ApplyGate()
@@ -51,6 +62,8 @@ namespace Dokkaebi
         [Tooltip("놓인 자리 판정에 쓰는 이름 (예: button, cotton, tool_tweezers, bear)")]
         public string key;
         public GrabCategory category = GrabCategory.Part;
+        [Tooltip("0이 아니면 곰 인형 수선 이 단계에서만 잡힌다 (솜 3, 바늘 5). 실행 때 CottonBox·NeedleStitch가 정한다")]
+        public int onlyInRepairStep;
         [Tooltip("떨어지면 2초 뒤 시작 위치로 돌아오기")]
         public bool returnWhenLost = true;
 
@@ -216,7 +229,22 @@ namespace Dokkaebi
             if (Body != null && !Locked && !frozen) Body.isKinematic = value;
         }
 
-        void ApplyEnabled() { Grab.enabled = allowed && !Locked && !frozen; }
+        // 수선 단계 제한을 정하고 바로 적용한다 (12/5)
+        public void SetOnlyInRepairStep(int step)
+        {
+            onlyInRepairStep = step;
+            ApplyEnabled();
+        }
+
+        bool StepOk => onlyInRepairStep == 0 || onlyInRepairStep == repairStep;
+
+        void ApplyEnabled()
+        {
+            if (Grab == null) return; // Awake 전 (다른 스크립트의 Awake에서 단계 제한을 정할 때)
+            bool on = allowed && StepOk && !Locked && !frozen;
+            if (!on && IsHeld && Grab.enabled) ForceRelease(); // 단계가 바뀌어 못 잡게 되면 손에서 놓게 한다
+            Grab.enabled = on;
+        }
 
         // 손(컨트롤러) 쪽 잡는 점과 물건 쪽 잡힌 점 사이 거리. 억지 '밀어 넣기' 깊이 판정에 쓴다 (17장 억지 판정 구현 방법).
         public float HandToPartDistance()

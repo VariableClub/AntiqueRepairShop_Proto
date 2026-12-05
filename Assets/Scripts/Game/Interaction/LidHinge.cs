@@ -13,6 +13,8 @@ namespace Dokkaebi
     //  - openAngle을 넘기면 열린 것으로 보고, 손을 놓게 한 뒤 fullAngle까지 저절로 젖혀져 고정된다 (다시 닫지 않는다)
     //  - 물리(HingeJoint)를 쓰지 않는다: 작업대 높이를 앱 시작 때 옮기므로(SYS-01) 월드에 묶인 관절 기준점이 어긋나기 때문
     //  - 잡을 수 있는지는 allowGrab으로 켜고 끈다 (PrologueController가 상자 열기 단계에서만 켠다)
+    //  - 닫아도 다시 열린다 (12/5 실행 확인 '처음에 상자를 닫을 수 있어 닫아야 하는 줄 알 수 있음'):
+    //    잡은 채로는 0°까지 내려가지만, 놓았을 때 startAngle보다 닫혀 있으면 reopenTime에 걸쳐 startAngle로 다시 들린다
     //  충돌체는 자식(뚜껑 판·손잡이)의 것을 쓴다 (XRBaseInteractable 기본 동작)
     public class LidHinge : XRBaseInteractable
     {
@@ -27,6 +29,8 @@ namespace Dokkaebi
         public float fullAngle = 117f;
         [Tooltip("열린 뒤 fullAngle까지 젖혀지는 시간 (초)")]
         public float settleTime = 0.6f;
+        [Tooltip("startAngle보다 닫힌 채 놓으면 startAngle로 다시 들리는 시간 (초)")]
+        public float reopenTime = 0.4f;
         [Tooltip("손이 경첩 축에서 이 거리(m)보다 가까우면 방향이 흔들리므로 각도를 바꾸지 않는다")]
         public float minHandRadius = 0.03f;
 
@@ -54,11 +58,13 @@ namespace Dokkaebi
         {
             base.OnEnable();
             selectEntered.AddListener(OnGrab);
+            selectExited.AddListener(OnLetGo);
         }
 
         protected override void OnDisable()
         {
             selectEntered.RemoveListener(OnGrab);
+            selectExited.RemoveListener(OnLetGo);
             base.OnDisable();
         }
 
@@ -102,8 +108,30 @@ namespace Dokkaebi
             return true;
         }
 
+        // 닫은 채 놓으면 조금 열린 상태로 되돌린다 (닫는 게 목표가 아님을 알린다)
+        void OnLetGo(SelectExitEventArgs args)
+        {
+            if (Opened || settle != null || Angle >= startAngle - 0.5f) return;
+            Debug.Log($"[상자 열기] {name}: {Angle:0}°로 닫고 놓음 → {startAngle:0}°로 다시 열림");
+            settle = StartCoroutine(Reopen());
+        }
+
+        IEnumerator Reopen()
+        {
+            float from = Angle;
+            for (float t = 0f; t < reopenTime; t += Time.deltaTime)
+            {
+                if (Opened || isSelected) { settle = null; yield break; } // 그 사이 다시 잡으면 손에 맡긴다
+                SetAngle(Mathf.Lerp(from, startAngle, Mathf.SmoothStep(0f, 1f, t / reopenTime)));
+                yield return null;
+            }
+            SetAngle(startAngle);
+            settle = null;
+        }
+
         void OnGrab(SelectEnterEventArgs args)
         {
+            if (settle != null && !Opened) { StopCoroutine(settle); settle = null; } // 다시 열리는 중에 잡으면 그 각도에서 이어서
             var hand = args.interactorObject != null ? args.interactorObject.GetAttachTransform(this) : null;
             grabValid = hand != null && TryHandAngle(hand.position, out grabHandAngle);
             grabLidAngle = Angle;
