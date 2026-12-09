@@ -66,6 +66,8 @@ namespace Dokkaebi
         public GrabCategory category = GrabCategory.Part;
         [Tooltip("0이 아니면 곰 인형 수선 이 단계에서만 잡힌다 (솜 3, 바늘 5). 실행 때 CottonBox·NeedleStitch가 정한다")]
         public int onlyInRepairStep;
+        [Tooltip("다른 물건(부모)에 꽂혀 따라다니다가 처음 잡으면 떨어져 나온다. 12/9 저녁: 바늘꽂이째 도구 상자에 넣는 바늘")]
+        public bool stuckInHolder;
         [Tooltip("떨어지면 2초 뒤 시작 위치로 돌아오기")]
         public bool returnWhenLost = true;
 
@@ -86,6 +88,7 @@ namespace Dokkaebi
         bool frozen;
         bool baseKinematic;
         bool releasePending;
+        bool freedFromHolder;
         float lostTime;
 
         void Awake()
@@ -95,7 +98,25 @@ namespace Dokkaebi
             Grab.movementType = XRBaseInteractable.MovementType.VelocityTracking;
             Grab.useDynamicAttach = true;
             baseKinematic = Body != null && Body.isKinematic;
+            if (stuckInHolder && Body != null)
+            {
+                baseKinematic = true; // 부모와 함께 움직이도록 (물리로 떨어지지 않게)
+                Body.isKinematic = true;
+                Body.interpolation = RigidbodyInterpolation.None;
+            }
             SetHome();
+        }
+
+        void Start()
+        {
+            // 꽂혀 있는 동안 부모(바늘꽂이) 충돌체와 서로 밀지 않게
+            if (!stuckInHolder || transform.parent == null) return;
+            var mine = GetComponentsInChildren<Collider>(true);
+            foreach (var other in transform.parent.GetComponentsInParent<Collider>(true))
+                foreach (var c in mine) if (c != null && other != null && c != other) Physics.IgnoreCollision(c, other, true);
+            foreach (var other in transform.parent.GetComponentsInChildren<Collider>(true))
+                if (!other.transform.IsChildOf(transform))
+                    foreach (var c in mine) if (c != null && other != null) Physics.IgnoreCollision(c, other, true);
         }
 
         void OnEnable()
@@ -117,6 +138,14 @@ namespace Dokkaebi
             if (args.interactorObject is XRSocketInteractor) return;
             Interactor = args.interactorObject;
             LastHand = Interactor.transform;
+            if (stuckInHolder)
+            {
+                stuckInHolder = false;
+                freedFromHolder = true;
+                baseKinematic = false; // 이제부터 보통 물건처럼 물리로 움직인다
+                SetHome();
+                Debug.Log($"[잡기] {name}: 꽂혀 있던 곳에서 뽑음");
+            }
             lostTime = 0f;
             Grabbed?.Invoke(this);
         }
@@ -133,6 +162,7 @@ namespace Dokkaebi
             if (releasePending)
             {
                 releasePending = false;
+                if (freedFromHolder && Body != null && !Locked && !frozen) { Body.isKinematic = false; freedFromHolder = false; } // XRI가 잡기 전 상태(kinematic)로 되돌리므로
                 if (!Locked)
                 {
                     Released?.Invoke(this);

@@ -45,6 +45,7 @@ namespace Dokkaebi
             GameEvents.StepCompleted += OnStep;
             GameEvents.WrongProcessPlace += OnWrongPlace;
             GameEvents.ProcessCompleted += OnProcessed;
+            GameEvents.MemoryTriggered += OnMemory;
         }
 
         void OnDisable()
@@ -56,6 +57,7 @@ namespace Dokkaebi
             GameEvents.StepCompleted -= OnStep;
             GameEvents.WrongProcessPlace -= OnWrongPlace;
             GameEvents.ProcessCompleted -= OnProcessed;
+            GameEvents.MemoryTriggered -= OnMemory;
         }
 
         ItemSpot Spot(string item)
@@ -73,17 +75,22 @@ namespace Dokkaebi
         }
 
         [Tooltip("단계 완료 소리를 부품 결합 소리(탕)보다 이만큼 늦춰 겹치지 않게 (초, 12/9)")]
-        public float stepDoneDelay = 0.3f;
+        public float stepDoneDelay = 0.5f;
+
+        float lastMemoryTime = -10f;
+        string lastMemoryItem;
 
         // 12/9 교수님 피드백: 부품을 넣을 때 '탕'. 곰 인형의 솜·눈 단추는 탕, 바느질 한 땀과 도구 정리는 맑은 소리 그대로
         void OnFitted(string item, string key)
         {
             bool stitch = key != null && (key.StartsWith("stitch") || key.StartsWith("hole"));
-            Sfx.Play(item != "intro" && !stitch ? SfxKey.Insert : SfxKey.Fit, Where(item));
+            if (item == "intro") { Sfx.Play(SfxKey.ToolPlace, Where(item)); return; } // 12/9 저녁: 도구 상자에 넣는 소리는 '툭'
+            Sfx.Play(!stitch ? SfxKey.Insert : SfxKey.Fit, Where(item));
         }
 
         void OnWrong(string item, int step)
         {
+            if (item == "intro") return; // 12/9 저녁: 도구 상자 홈을 틀리면 소리 대신 맞는 홈과 그 도구가 반짝인다 (IntroController)
             var s = Spot(item);
             Sfx.Play(s != null ? s.wrongSound : SfxKey.WrongCloth, Where(item));
         }
@@ -91,12 +98,17 @@ namespace Dokkaebi
         void OnStep(string item, int step)
         {
             if (item == "intro") return;
-            StartCoroutine(PlayLater(SfxKey.StepDone, Where(item), 0.6f, stepDoneDelay)); // 같은 순간의 탕·꺼냄 소리와 겹치지 않게
+            StartCoroutine(PlayLater(SfxKey.StepDone, Where(item), 0.6f, stepDoneDelay, item)); // 같은 순간의 탕·꺼냄 소리와 겹치지 않게
         }
 
-        IEnumerator PlayLater(SfxKey key, Vector3 at, float volume, float delay)
+        // 마지막 단계(바느질)가 끝나면 GameFlow가 같은 프레임에 수선 완료음을 낸다 → 단계 완료음은 건너뛴다 (12/9 소리 기록 82.49초: 6~7개 동시)
+        void OnMemory(string item) { lastMemoryTime = Time.time; lastMemoryItem = item; }
+
+        IEnumerator PlayLater(SfxKey key, Vector3 at, float volume, float delay, string item = null)
         {
+            float queued = Time.time;
             if (delay > 0f) yield return new WaitForSeconds(delay);
+            if (key == SfxKey.StepDone && item != null && item == lastMemoryItem && lastMemoryTime >= queued - 0.05f) yield break;
             Sfx.Play(key, at, volume);
         }
 

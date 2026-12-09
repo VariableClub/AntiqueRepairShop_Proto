@@ -24,11 +24,11 @@ namespace Dokkaebi
         [Tooltip("시작 각도 (조금 열린 상태)")]
         public float startAngle = 15f;
         [Tooltip("이 각도를 넘기면 열린 것으로 본다")]
-        public float openAngle = 75f;
+        public float openAngle = 35f; // 12/9 저녁 플레이테스트: 거의 끝까지 열어야 해서 처음 하는 사람은 모름 → 조금(시작 15°에서 20°)만 들면 저절로 열림
         [Tooltip("열린 뒤 젖혀져 머무는 각도 (뚜껑 안쪽 메모가 플레이어를 본다)")]
         public float fullAngle = 117f;
         [Tooltip("열린 뒤 fullAngle까지 젖혀지는 시간 (초)")]
-        public float settleTime = 0.6f;
+        public float settleTime = 0.9f; // 35°부터 117°까지 저절로 올라가는 시간 (12/9 저녁: 0.6 → 0.9)
         [Tooltip("startAngle보다 닫힌 채 놓으면 startAngle로 다시 들리는 시간 (초)")]
         public float reopenTime = 0.4f;
         [Tooltip("손이 경첩 축에서 이 거리(m)보다 가까우면 방향이 흔들리므로 각도를 바꾸지 않는다")]

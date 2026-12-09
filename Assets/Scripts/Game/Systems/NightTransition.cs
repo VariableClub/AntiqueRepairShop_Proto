@@ -72,7 +72,7 @@ namespace Dokkaebi
                 label.alpha = 0f;
                 label.gameObject.SetActive(true);
             }
-            Sfx.Play(SfxKey.Pen, calendar != null ? calendar.position : eye);
+            Sfx.Play(SfxKey.CalendarMark, calendar != null ? calendar.position : eye); // 12/9: 장부 펜 소리(Pen)와 나눔
             float fade = Mathf.Min(0.5f, labelTime / 4f);
             for (float t = 0f; t < labelTime; t += Time.deltaTime)
             {

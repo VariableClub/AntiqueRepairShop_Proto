@@ -29,6 +29,8 @@ namespace Dokkaebi
         public float angleTolerance = 20f;
         [Tooltip("Tilt일 때 앞뒷면을 같게 본다 (뒤집혀 있어도 결합하고, 결합할 때 앞면이 바깥을 보게 돌려 놓는다). 11/25 단추가 잘 안 붙어 추가")]
         public bool tiltTwoSided;
+        [Tooltip("Tilt·None일 때 결합 후 돌림(위축 기준)을 360/n도 단위로 자리에 맞춘다. 0이면 들어온 돌림 그대로 (둥근 물건). 12/9 저녁: 네모난 솜 상자·바늘꽂이가 도구 상자 안에서 비뚤게 놓이지 않게 (4)")]
+        public int yawSymmetry;
         [Tooltip("이 거리 안에서 놓으면 이 자리에 놓으려던 것으로 본다")]
         public float detectRadius = 0.06f;
         [Tooltip("틀리면 튕기고 오조작으로 센다")]
@@ -142,7 +144,14 @@ namespace Dokkaebi
                     return flipped ? transform.rotation * Quaternion.Euler(0f, 180f, 0f) : transform.rotation;
                 default:
                     // 위축만 자리에 맞추고 돌림은 유지 (둥근 부품). 앞뒷면을 같게 보는 자리면 뒤집혀 들어와도 앞면이 바깥을 보게 된다
-                    return Quaternion.FromToRotation(part.up, transform.up) * part.rotation;
+                    var r = Quaternion.FromToRotation(part.up, transform.up) * part.rotation;
+                    if (yawSymmetry > 0)
+                    {
+                        float yaw = Vector3.SignedAngle(transform.forward, Vector3.ProjectOnPlane(r * Vector3.forward, transform.up), transform.up);
+                        float stepDeg = 360f / yawSymmetry;
+                        r = Quaternion.AngleAxis(Mathf.Round(yaw / stepDeg) * stepDeg, transform.up) * transform.rotation;
+                    }
+                    return r;
             }
         }
 

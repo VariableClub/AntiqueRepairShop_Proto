@@ -143,6 +143,8 @@ namespace Dokkaebi.EditorTools
             var bearSet = new GameObject("곰 인형 세트");
             bearSet.transform.SetParent(heightRoot, false);
             var repair = BuildBear(bearSet.transform, table_, out var bearSpawn);
+            ConvertKit(intro.transform, null); // 12/9 저녁: 도구 상자에 넣는 물건
+            WireTools(intro, intro.transform);
 
             // ---- 처리 자리: 반환 선반(정답) + 봉인함·기억 선반(잘못된 자리, PRC-04) ----
             var shelf = BuildReturnShelf(env);
@@ -187,6 +189,15 @@ namespace Dokkaebi.EditorTools
             var memSound = new GameObject("기억 소리 (MEM-01·02·03)").AddComponent<MemorySoundLayers>();
             memSound.transform.SetParent(systems.transform, false);
             memSound.data = bearData;
+
+            // 12/9: 밤의 수선소 환경음 (18장). 씬을 다시 만들 때도 같은 구성이 되게
+            var bed = new GameObject("환경음 (밤의 수선소, 18장)").AddComponent<AmbientBed>();
+            bed.transform.SetParent(systems.transform, false);
+            foreach (var (n, f, v) in new[] { ("실내 울림", "AMB_RoomTone.wav", 0.2f) })
+            {
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{AmbienceDir}/{f}");
+                if (clip != null) bed.layers.Add(new AmbientBed.Layer { name = n, clip = clip, volume = v });
+            }
 
             var memVideo = BuildMemoryScreen();
 
@@ -559,20 +570,28 @@ namespace Dokkaebi.EditorTools
         static Vector3 ToolboxPos => new Vector3(0.36f, H, 0.50f);
         static readonly Vector3 ToolboxSize = new Vector3(0.30f, 0.07f, 0.20f); // 가로·높이·깊이 (m)
         const float ToolboxWall = 0.01f, ToolboxFloor = 0.015f;
-        const float LidStartAngle = 15f, LidOpenAngle = 75f;  // 조금 열린 채 시작 / 이 각도를 넘기면 열림
+        const float LidStartAngle = 15f, LidOpenAngle = 35f;  // 조금 열린 채 시작 / 이 각도를 넘기면 저절로 끝까지 열림 (12/9 저녁: 75°는 처음 하는 사람이 모름 → 20°만 들면 됨)
         // 도구 홈 판정 (7주차: 허용 범위를 2배로 완화. 이전 위치 2cm·각도 20°·감지 7cm)
         const float ToolSlotPosTol = 0.04f, ToolSlotAngleTol = 40f, ToolSlotDetect = 0.10f;
-        static readonly string[] ToolKeys = { "tool_tweezers", "tool_driver", "tool_magnifier", "tool_scissors" };
-        static readonly string[] ToolNames = { "핀셋", "작은 드라이버", "돋보기", "가위" };
-        static readonly Vector3[] ToolFootprint = { new Vector3(0.02f, 0.002f, 0.13f), new Vector3(0.03f, 0.002f, 0.14f), new Vector3(0.065f, 0.002f, 0.14f), new Vector3(0.055f, 0.002f, 0.13f) };
-        static readonly float[] ToolSlotX = { -0.105f, -0.055f, 0.015f, 0.095f }; // 상자 안 홈 가운데 (상자 기준 x)
-        // 흩어진 도구 (곰 인형이 나오기 전이라 매트 위를 쓴다)
+        // 12/9 저녁 (교수님 피드백 3번 '이번 의뢰에서 실제로 쓰는 도구'): 도구 상자에 넣는 것 = 작업대 위 솜 상자·바늘꽂이(바늘 꽂힌 채)·오래된 필름.
+        //  이전 도구 4개(핀셋·작은 드라이버·돋보기·가위)는 뺐다 (드라이버 모델 파일 SM_Tool_Driver는 남김)
+        static readonly string[] ToolKeys = { "kit_cotton_box", "kit_pincushion", "kit_film" };
+        static readonly string[] ToolNames = { "솜 상자", "바늘꽂이", "필름 통" };
+        static readonly string[] KitSourceNames = { "솜 상자", "바늘꽂이", "오래된 필름 (셋째 밤)" }; // 지금 씬(작업대 위)의 이름
+        const string NeedleName = "바늘 (실 꿴 것)", CottonTemplateName = "솜 덩어리 (원본)";
+        static readonly float[] KitMass = { 0.2f, 0.08f, 0.05f };
+        static readonly int[] KitYawSymmetry = { 4, 2, 0 };            // 정사각 솜 상자는 90°, 직사각 바늘꽂이는 180° 단위로 반듯하게, 필름 통은 둥글어 그대로
+        // 상자 안쪽(가로 28cm × 깊이 18cm)에 크기를 키우지 않고 들어간다. 홈 = 물건 바닥 크기
+        //  크기는 12/9 저녁 씬에서 잰 값: 솜 상자 9.8×9.8cm, 바늘꽂이(모델) 9.1×6.5cm, 필름 지름 3cm
+        static readonly Vector3[] ToolFootprint = { new Vector3(0.098f, 0.002f, 0.098f), new Vector3(0.091f, 0.002f, 0.065f), new Vector3(0.032f, 0.002f, 0.032f) };
+        static readonly float[] ToolSlotX = { -0.085f, 0.020f, 0.105f }; // 상자 안 홈 가운데 (상자 기준 x). 사이 간격 약 1~2.5cm
         static Vector3[] ToolStartPos => new[] { new Vector3(-0.10f, H + 0.02f, 0.44f), new Vector3(0.06f, H + 0.025f, 0.50f), new Vector3(-0.06f, H + 0.02f, 0.66f), new Vector3(0.12f, H + 0.02f, 0.70f) };
         static readonly float[] ToolStartYaw = { 30f, -60f, 80f, 10f };
+        static readonly string[] LegacyToolNames = { "핀셋", "작은 드라이버", "돋보기", "가위" }; // 12/9 이전 도구 (지울 때 찾는 이름)
         static string SlotName(int i) => $"도구 자리 - {ToolNames[i]} (EP0-02)";
-        static string SlotGlowName(int i) => $"홈 빛 - {ToolNames[i]} (힌트, 11/25)";
-        static string ToolName(int i) => $"도구 - {ToolNames[i]}";
-        static string ToolGlowName(int i) => $"도구 빛 - {ToolNames[i]} (힌트, 11/25)";
+        static string SlotGlowName(int i) => $"홈 빛 - {ToolNames[i]} (힌트)";
+        static string ToolName(int i) => $"도구 상자 물건 - {ToolNames[i]}";
+        static string ToolGlowName(int i) => $"물건 빛 - {ToolNames[i]} (힌트)";
 
         // 출입문: 원점 = 경첩 (문 왼쪽 아래 모서리). 이전 「정면 출입문」(가운데 x 0.55, 폭 0.9, 높이 2, z 1.42)과 같은 자리.
         //  벽에 구멍을 내지 않고, 문짝 뒤에 '밤 바깥' 어두운 판을 붙여 두었다가 문이 바깥(벽 너머)으로 열리면 드러난다
@@ -586,65 +605,14 @@ namespace Dokkaebi.EditorTools
             var root = new GameObject("도입부").transform;
             root.SetParent(table, false);
 
-            // 흩어진 도구 4개 (도구 구성·모양은 이전과 같다)
-            var steel = Mat("도구 쇠", new Color(0.72f, 0.74f, 0.78f));
-            var handle = Mat("도구 손잡이", new Color(0.55f, 0.18f, 0.12f));
-            var glowMat = TransparentMat("빛 윤곽", new Color(1f, 0.92f, 0.6f, 0.35f));
-            var toolPos = ToolStartPos;
-            for (int i = 0; i < ToolKeys.Length; i++)
-            {
-                var t = NewGrabbable(ToolName(i), root, toolPos[i], Quaternion.Euler(0f, ToolStartYaw[i], 0f), ToolKeys[i], GrabCategory.Tool, 0.05f);
-                switch (i)
-                {
-                    case 0:
-                        NoCol(Child(PrimitiveType.Cube, "날", t, Vector3.zero, Quaternion.identity, new Vector3(0.012f, 0.01f, 0.12f), steel));
-                        AddBox(t, new Vector3(0.02f, 0.02f, 0.12f));
-                        break;
-                    case 1:
-                        // 신주연 모델 SM_Tool_Driver (길이 14cm). 긴 축을 앞(Z)으로, 손잡이가 -Z 쪽 (홈 AxisLine 판정 축)
-                        var drv = InstantiateModel(DriverFbx);
-                        if (drv != null)
-                        {
-                            drv.name = "작은 드라이버 (SM_Tool_Driver, 신주연)";
-                            CenterIn(drv.transform, t, Vector3.forward); // 모델 +Y(날 끝)가 +Z, 손잡이가 -Z
-                            Paint(drv, handle);
-                            foreach (var c in drv.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
-                            var db = BoundsIn(t, drv);
-                            AddBox(t, Vector3.Max(db.size, new Vector3(0.025f, 0.025f, 0.1f))).center = db.center;
-                        }
-                        else
-                        {
-                            NoCol(Child(PrimitiveType.Cylinder, "손잡이", t, new Vector3(0f, 0f, -0.03f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.025f, 0.035f, 0.025f), handle));
-                            NoCol(Child(PrimitiveType.Cylinder, "축", t, new Vector3(0f, 0f, 0.035f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.006f, 0.035f, 0.006f), steel));
-                            AddBox(t, new Vector3(0.03f, 0.03f, 0.14f));
-                        }
-                        break;
-                    case 2:
-                        NoCol(Child(PrimitiveType.Cylinder, "렌즈", t, new Vector3(0f, 0f, 0.035f), Quaternion.identity, new Vector3(0.06f, 0.004f, 0.06f), Mat("렌즈", new Color(0.7f, 0.85f, 0.95f))));
-                        NoCol(Child(PrimitiveType.Cube, "손잡이", t, new Vector3(0f, 0f, -0.035f), Quaternion.identity, new Vector3(0.016f, 0.012f, 0.07f), handle));
-                        AddBox(t, new Vector3(0.06f, 0.02f, 0.14f));
-                        break;
-                    case 3:
-                        NoCol(Child(PrimitiveType.Cube, "날 1", t, new Vector3(0.006f, 0f, 0.02f), Quaternion.Euler(0f, 8f, 0f), new Vector3(0.01f, 0.006f, 0.09f), steel));
-                        NoCol(Child(PrimitiveType.Cube, "날 2", t, new Vector3(-0.006f, 0.004f, 0.02f), Quaternion.Euler(0f, -8f, 0f), new Vector3(0.01f, 0.006f, 0.09f), steel));
-                        NoCol(Child(PrimitiveType.Cylinder, "고리 1", t, new Vector3(0.014f, 0f, -0.04f), Quaternion.identity, new Vector3(0.025f, 0.004f, 0.025f), handle));
-                        NoCol(Child(PrimitiveType.Cylinder, "고리 2", t, new Vector3(-0.014f, 0f, -0.04f), Quaternion.identity, new Vector3(0.025f, 0.004f, 0.025f), handle));
-                        AddBox(t, new Vector3(0.055f, 0.02f, 0.13f));
-                        break;
-                }
-                // 도구 빛 힌트 (11/25): 아직 홈에 넣지 않은 도구도 빛나게 해 '무엇을' 넣는지 알려 준다. 도구 크기보다 사방 4mm 큰 반투명 상자, 도구를 따라다닌다
-                var tb = BoundsIn(t, t.gameObject);
-                var tg = NoCol(Child(PrimitiveType.Cube, ToolGlowName(i), t, tb.center, Quaternion.identity, tb.size + Vector3.one * 0.008f, glowMat));
-                tg.SetActive(false);
-            }
-
+            // 12/9 저녁: 흩어진 도구 4개를 만들지 않는다. 도구 상자에 넣을 물건(솜 상자·바늘꽂이·필름)은 곰 인형 쪽에서 만든 것을
+            //  Build()가 곰 인형을 만든 뒤 ConvertKit으로 잡을 수 있게 바꾼다
             // 바늘꽂이·솜 상자·부품 칸(필름)은 곰 인형 쪽에서 만든다
 
             // 도구 상자 (프리팹) + 출입문 연결
             var box = PlacePrefab(ToolboxPrefabPath, BuildToolboxGraybox, root, ToolboxPos, Quaternion.identity, ToolboxInstanceName);
             var pc = root.gameObject.AddComponent<IntroController>();
             WireToolbox(pc, box.transform);
-            WireTools(pc, root);
             if (lastDoor != null) WireDoor(pc, lastDoor);
             else Debug.LogWarning("[씬 만들기] 출입문 프리팹이 없어 도입부 문 보기가 연결되지 않음");
             return pc;
@@ -688,25 +656,8 @@ namespace Dokkaebi.EditorTools
             Child(PrimitiveType.Cube, "왼쪽 벽", body, new Vector3(-(w - ToolboxWall) / 2f, h / 2f, 0f), Quaternion.identity, new Vector3(ToolboxWall, h, d - 2f * ToolboxWall), wood);
             Child(PrimitiveType.Cube, "오른쪽 벽", body, new Vector3((w - ToolboxWall) / 2f, h / 2f, 0f), Quaternion.identity, new Vector3(ToolboxWall, h, d - 2f * ToolboxWall), wood);
 
-            // 도구 홈 4개 (바닥 위 같은 모양 홈) + 홈 빛 + 판정 자리
-            for (int i = 0; i < ToolKeys.Length; i++)
-            {
-                float y = ToolboxFloor;
-                NoCol(Child(PrimitiveType.Cube, $"홈 - {ToolNames[i]}", t, new Vector3(ToolSlotX[i], y + 0.001f, 0f), Quaternion.identity, ToolFootprint[i], groove));
-                var glowGo = NoCol(Child(PrimitiveType.Cube, SlotGlowName(i), t, new Vector3(ToolSlotX[i], y + 0.003f, 0f), Quaternion.identity, ToolFootprint[i] + new Vector3(0.008f, 0f, 0.008f), glowMat));
-                glowGo.SetActive(false);
-                var s = new GameObject(SlotName(i)).AddComponent<FitSocket>();
-                s.transform.SetParent(t, false);
-                s.transform.localPosition = new Vector3(ToolSlotX[i], y + 0.01f, 0f); // 도구 가운데가 바닥 1cm 위
-                s.acceptKey = ToolKeys[i];
-                s.positionTolerance = ToolSlotPosTol;
-                s.angleMode = AngleMode.AxisLine;
-                s.angleTolerance = ToolSlotAngleTol;
-                s.detectRadius = ToolSlotDetect;
-                s.itemId = "intro";
-                s.step = 0;
-                s.active = false;
-            }
+            // 물건 홈 (12/9 저녁: 솜 상자·바늘꽂이·필름 통) + 홈 빛 + 판정 자리
+            AddKitSlots(t, groove, glowMat);
 
             var center = new GameObject(ToolboxCenterName).transform;
             center.SetParent(t, false);
@@ -979,10 +930,10 @@ namespace Dokkaebi.EditorTools
             var box = PlacePrefab(ToolboxPrefabPath, BuildToolboxGraybox, root, ToolboxPos, Quaternion.identity, ToolboxInstanceName);
             Undo.RegisterCreatedObjectUndo(box, "7주차 도입부");
             var toolPos = ToolStartPos;
-            for (int i = 0; i < ToolKeys.Length; i++)
+            for (int i = 0; i < LegacyToolNames.Length; i++)
             {
-                var tool = FindDeep(root, ToolName(i));
-                if (tool == null) { log.Append($" '{ToolName(i)}' 없음."); continue; }
+                var tool = FindDeep(root, $"도구 - {LegacyToolNames[i]}"); // 12/9 이전 도구 (12/9 저녁 메뉴가 지운 뒤에는 없음)
+                if (tool == null) { log.Append($" '도구 - {LegacyToolNames[i]}' 없음."); continue; }
                 Undo.RecordObject(tool, "7주차 도입부");
                 tool.SetPositionAndRotation(toolPos[i], Quaternion.Euler(0f, ToolStartYaw[i], 0f));
             }
@@ -1014,6 +965,180 @@ namespace Dokkaebi.EditorTools
             }
             EditorUtility.SetDirty(pc);
             log.Append($" 연결: GameFlow 종 {(flow != null ? "O" : "X")}, 힌트 {(hints != null ? "O" : "X")}, 피드백 소리 {(feedback != null ? "O" : "X")}.");
+
+            AssetDatabase.SaveAssets();
+            var scene = pc.gameObject.scene;
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            log.Append($" 저장: {scene.path}");
+            Debug.Log(log.ToString());
+        }
+
+        // ================= 12/9 저녁: 도구 상자 구성 (교수님 피드백 3번) =================
+
+        // 도구 상자 안 물건 홈 + 홈 빛 + 판정 자리. 물건 기준점 = 바닥 가운데라 판정 자리는 상자 바닥 높이
+        static void AddKitSlots(Transform t, Material groove, Material glowMat)
+        {
+            float y = ToolboxFloor;
+            for (int i = 0; i < ToolKeys.Length; i++)
+            {
+                NoCol(Child(PrimitiveType.Cube, $"홈 - {ToolNames[i]}", t, new Vector3(ToolSlotX[i], y + 0.001f, 0f), Quaternion.identity, ToolFootprint[i], groove));
+                var glowGo = NoCol(Child(PrimitiveType.Cube, SlotGlowName(i), t, new Vector3(ToolSlotX[i], y + 0.003f, 0f), Quaternion.identity, ToolFootprint[i] + new Vector3(0.008f, 0f, 0.008f), glowMat));
+                glowGo.SetActive(false);
+                var s = new GameObject(SlotName(i)).AddComponent<FitSocket>();
+                s.transform.SetParent(t, false);
+                s.transform.localPosition = new Vector3(ToolSlotX[i], y + 0.001f, 0f);
+                s.acceptKey = ToolKeys[i];
+                s.positionTolerance = ToolSlotPosTol;
+                s.angleMode = AngleMode.Tilt;          // 세워 넣기만 보면 된다 (돌림은 결합할 때 맞춘다)
+                s.angleTolerance = ToolSlotAngleTol;
+                s.yawSymmetry = KitYawSymmetry[i];
+                s.detectRadius = ToolSlotDetect;
+                s.itemId = "intro";
+                s.step = 0;
+                s.active = false;
+            }
+        }
+
+        static Transform FindInScene(string name)
+        {
+            var scene = SceneManager.GetActiveScene();
+            foreach (var r in scene.GetRootGameObjects())
+            {
+                var f = FindDeep(r.transform, name);
+                if (f != null) return f;
+            }
+            return null;
+        }
+
+        // 작업대 위 솜 상자·바늘꽂이(+바늘)·필름을 '도구 상자에 넣는 물건'으로 바꾼다. 모델·자리는 그대로, 감싸는 부모(잡기·빛)만 새로 만든다.
+        //  여러 번 실행해도 같다 (이미 바꾼 물건은 건너뜀). log가 null이면 기록하지 않는다
+        static void ConvertKit(Transform introRoot, System.Text.StringBuilder log)
+        {
+            var glowMat = TransparentMat("빛 윤곽", new Color(1f, 0.92f, 0.6f, 0.35f));
+            for (int i = 0; i < ToolKeys.Length; i++)
+            {
+                if (FindDeep(introRoot, ToolName(i)) != null) { log?.Append($" {ToolNames[i]} 이미 바뀜."); continue; }
+                var src = FindInScene(KitSourceNames[i]);
+                if (src == null) { log?.Append($" '{KitSourceNames[i]}' 없음."); Debug.LogWarning($"[도구 상자 물건] '{KitSourceNames[i]}'를 찾지 못함"); continue; }
+                var oldParent = src.parent;
+
+                // 솜 원본(꺼진 복제용)은 상자 밖(원래 부모)으로 뺀다. 상자와 함께 물리로 움직이면 안 된다
+                if (i == 0)
+                {
+                    var tpl = FindDeep(src, CottonTemplateName);
+                    if (tpl != null) Undo.SetTransformParent(tpl, oldParent, "도구 상자 물건");
+                }
+                // 바늘: 바늘꽂이 옆(작업대)에 따로 있던 것을 바늘꽂이에 꽂는다 (지금 자리 그대로 자식으로)
+                Transform needle = null;
+                if (i == 1)
+                {
+                    needle = FindInScene(NeedleName);
+                    if (needle == null) log?.Append(" 바늘 없음.");
+                }
+
+                // 감싸는 부모: 기준점 = 모습 바닥 가운데
+                var parts = new List<GameObject> { src.gameObject };
+                if (needle != null) parts.Add(needle.gameObject);
+                var b = WorldBounds(parts);
+                var root = new GameObject(ToolName(i)).transform;
+                Undo.RegisterCreatedObjectUndo(root.gameObject, "도구 상자 물건");
+                root.SetParent(introRoot, true);
+                root.SetPositionAndRotation(new Vector3(b.center.x, b.min.y, b.center.z), Quaternion.identity);
+                Undo.SetTransformParent(src, root, "도구 상자 물건");
+                if (needle != null) Undo.SetTransformParent(needle, root, "도구 상자 물건");
+                SetNonStatic(root); // 원래 작업대에 고정(static)된 칸이라 움직이지 않는다
+
+                // 필름은 충돌체가 없었다 (보이기만 하던 소품)
+                if (i == 2 && src.GetComponentInChildren<Collider>() == null) src.gameObject.AddComponent<CapsuleCollider>();
+
+                // 잡기: 이 물건 자신의 충돌체만 (바늘·솜은 따로 잡히는 물건이라 빼야 XRI 충돌체 등록이 겹치지 않는다)
+                var rb = root.gameObject.AddComponent<Rigidbody>();
+                rb.mass = KitMass[i];
+                rb.interpolation = RigidbodyInterpolation.Interpolate;
+                rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                var xr = root.gameObject.AddComponent<XRGrabInteractable>();
+                xr.movementType = XRBaseInteractable.MovementType.VelocityTracking;
+                xr.useDynamicAttach = true;
+                xr.colliders.Clear();
+                foreach (var c in src.GetComponentsInChildren<Collider>(true))
+                    if (c.GetComponentInParent<Grabbable>(true) == null || c.GetComponentInParent<Grabbable>(true).transform == root) xr.colliders.Add(c);
+                var g = root.gameObject.AddComponent<Grabbable>();
+                g.key = ToolKeys[i];
+                g.category = GrabCategory.Tool;
+
+                if (needle != null)
+                {
+                    var ng = needle.GetComponent<Grabbable>();
+                    if (ng != null) { Undo.RecordObject(ng, "도구 상자 물건"); ng.stuckInHolder = true; EditorUtility.SetDirty(ng); }
+                    xr.colliders.RemoveAll(c => c != null && c.transform.IsChildOf(needle));
+                }
+
+                // 물건 빛 (힌트 2단계·틀린 홈 반짝임): 모습보다 사방 4mm 큰 반투명 상자, 물건을 따라다닌다
+                var lb = BoundsIn(root, src.gameObject);
+                var glow = NoCol(Child(PrimitiveType.Cube, ToolGlowName(i), root, lb.center, Quaternion.identity, lb.size + Vector3.one * 0.008f, glowMat));
+                glow.SetActive(false);
+                log?.Append($" {ToolNames[i]} 바꿈({xr.colliders.Count}개 충돌체{(needle != null ? ", 바늘 꽂음" : "")}).");
+            }
+        }
+
+        static Bounds WorldBounds(List<GameObject> gos)
+        {
+            bool any = false;
+            var b = new Bounds();
+            foreach (var go in gos)
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+                    if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+                }
+            if (!any) b = new Bounds(gos[0].transform.position, Vector3.zero);
+            return b;
+        }
+
+        // 이미 만든 씬(신주연 아트 배치 포함)에 12/9 저녁 도구 상자 구성을 반영한다. 여러 번 실행해도 같다
+        //  1) 도구 상자 프리팹: 옛 도구 홈 4개를 지우고 물건 홈 3개(솜 상자·바늘꽂이·필름 통)를 만든다
+        //  2) 씬: 옛 도구 4개(핀셋·작은 드라이버·돋보기·가위)를 지우고, 작업대 위 솜 상자·바늘꽂이(+바늘)·필름을 잡을 수 있는 물건으로 바꾼다
+        //  3) IntroController의 홈·홈 빛·물건 빛 연결을 새로 한다
+        [MenuItem("도깨비/열린 씬에 12월 9일 도구 상자 구성 반영 (솜 상자·바늘꽂이·필름)")]
+        public static void ApplyToolboxKit1209ToOpenScene()
+        {
+            mats.Clear();
+            EnsureFolder(MatDir);
+            var pc = Object.FindFirstObjectByType<IntroController>(FindObjectsInactive.Include);
+            if (pc == null) { Debug.LogWarning("[12/9 도구 상자] IntroController를 찾지 못함. Game_Logic 씬을 열고 다시 실행"); return; }
+            var log = new System.Text.StringBuilder("[12/9 도구 상자]");
+            var root = pc.transform;
+
+            // 1. 프리팹 홈 바꾸기
+            var prefabRoot = PrefabUtility.LoadPrefabContents(ToolboxPrefabPath);
+            if (prefabRoot == null) { Debug.LogWarning($"[12/9 도구 상자] 프리팹이 없음: {ToolboxPrefabPath}"); return; }
+            var doomedP = new List<GameObject>();
+            foreach (Transform c in prefabRoot.transform)
+                if (c.name.StartsWith("홈 - ") || c.name.StartsWith("홈 빛 - ") || c.name.StartsWith("도구 자리 - ")) doomedP.Add(c.gameObject);
+            foreach (var go in doomedP) Object.DestroyImmediate(go);
+            AddKitSlots(prefabRoot.transform, Mat("도구 상자 홈 (그레이박스)", new Color(0.1f, 0.08f, 0.06f)), TransparentMat("빛 윤곽", new Color(1f, 0.92f, 0.6f, 0.35f)));
+            PrefabUtility.SaveAsPrefabAsset(prefabRoot, ToolboxPrefabPath);
+            PrefabUtility.UnloadPrefabContents(prefabRoot);
+            log.Append($" 프리팹 홈 {doomedP.Count}개 지우고 {ToolKeys.Length}개 만듦.");
+
+            // 2. 옛 도구 지우기 + 물건 바꾸기
+            int removed = 0;
+            foreach (var n in LegacyToolNames)
+            {
+                var t = FindDeep(root, $"도구 - {n}");
+                if (t != null) { Undo.DestroyObjectImmediate(t.gameObject); removed++; }
+            }
+            log.Append($" 옛 도구 {removed}개 지움.");
+            ConvertKit(root, log);
+
+            // 3. 연결
+            var box = FindDeep(root, ToolboxInstanceName);
+            if (box != null) WireToolbox(pc, box); else log.Append(" 도구 상자 인스턴스 없음!");
+            WireTools(pc, root);
+            EditorUtility.SetDirty(pc);
+            int wired = 0; foreach (var s in pc.toolSlots) if (s != null) wired++;
+            log.Append($" 홈 연결 {wired}/{ToolKeys.Length}.");
 
             AssetDatabase.SaveAssets();
             var scene = pc.gameObject.scene;
@@ -1871,6 +1996,30 @@ namespace Dokkaebi.EditorTools
             Debug.Log("[씬 만들기] 효과음 묶음에 탕(Insert) 추가");
         }
 
+        // 12/9 플레이테스트: 다음 밤 달력 X 표시 소리 (예전 펜 소리)
+        const string CalendarClipPath = "Assets/Audio/SFX/SFX_Calendar_Mark/SFX_Calendar_Mark.wav";
+        static void AddCalendarMark(SoundBank bank)
+        {
+            if (bank.Find(SfxKey.CalendarMark) != null) return;
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(CalendarClipPath);
+            if (clip == null) { Debug.LogWarning($"[씬 만들기] 달력 표시 소리가 없음: {CalendarClipPath}"); return; }
+            bank.entries.Add(new SoundBank.Entry { key = SfxKey.CalendarMark, clip = clip, volume = 0.7f, spatial = 1f, pitchJitter = 0f });
+            EditorUtility.SetDirty(bank);
+            Debug.Log("[씬 만들기] 효과음 묶음에 달력 표시(CalendarMark) 추가");
+        }
+
+        // 12/9 저녁 플레이테스트: 도구 상자에 넣는 소리 = 예전 실패 소리('툭', SFX_WrongCloth)
+        const string ToolPlaceClipPath = "Assets/Audio/Placeholder/SFX_WrongCloth.wav";
+        static void AddToolPlace(SoundBank bank)
+        {
+            if (bank.Find(SfxKey.ToolPlace) != null) return;
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(ToolPlaceClipPath);
+            if (clip == null) { Debug.LogWarning($"[씬 만들기] 도구 넣는 소리가 없음: {ToolPlaceClipPath}"); return; }
+            bank.entries.Add(new SoundBank.Entry { key = SfxKey.ToolPlace, clip = clip, volume = 0.9f, spatial = 1f, pitchJitter = 0.05f });
+            EditorUtility.SetDirty(bank);
+            Debug.Log("[씬 만들기] 효과음 묶음에 도구 넣는 소리(ToolPlace) 추가");
+        }
+
         // 이미 만든 씬을 다시 만들지 않고 효과음 묶음에만 12/9 소리(탕)를 넣는다
         [MenuItem("도깨비/효과음 묶음에 12월 9일 소리 반영 (탕)")]
         public static void ApplySounds1209()
@@ -1878,13 +2027,56 @@ namespace Dokkaebi.EditorTools
             var bank = AssetDatabase.LoadAssetAtPath<SoundBank>(BankPath);
             if (bank == null) { Debug.LogWarning($"[12월 9일 소리] 효과음 묶음이 없음: {BankPath}"); return; }
             AddInsert(bank);
+            AddCalendarMark(bank); AddToolPlace(bank);
             AssetDatabase.SaveAssets();
+        }
+
+        // 12/9 사운드 교체: 밤의 수선소 환경음(AmbientBed)을 '게임 흐름' 아래에 두고, 기억 소리 겹 크기를 낮춘다. 열린 씬(Game_Logic)에서 실행
+        //  환경음 파일은 Assets/Audio/Ambience/ (출처: Docs/사운드_출처.md). 없는 파일은 건너뛴다
+        const string AmbienceDir = "Assets/Audio/Ambience";
+        [MenuItem("도깨비/열린 씬에 12월 9일 환경음 반영 (밤의 수선소·기억 소리 크기)")] // 12/9 저녁 플레이테스트 반영: 바람 뺌, 겹 은은하게
+        public static void ApplyAmbience1209ToOpenScene()
+        {
+            var log = new System.Text.StringBuilder("[12/9 환경음]");
+            var flow = GameObject.Find("게임 흐름");
+            if (flow == null) { Debug.LogWarning("[12/9 환경음] '게임 흐름'을 못 찾음. Game_Logic 씬을 열고 실행"); return; }
+            var scene = flow.scene;
+
+            var bed = flow.GetComponentInChildren<AmbientBed>(true);
+            if (bed == null)
+            {
+                var go = new GameObject("환경음 (밤의 수선소, 18장)");
+                go.transform.SetParent(flow.transform, false);
+                bed = go.AddComponent<AmbientBed>();
+                log.Append(" 환경음 오브젝트 추가.");
+            }
+            bed.layers.Clear();
+            void Layer(string name, string file, float vol)
+            {
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{AmbienceDir}/{file}");
+                if (clip == null) { log.Append($" ({file} 없음)"); return; }
+                bed.layers.Add(new AmbientBed.Layer { name = name, clip = clip, volume = vol });
+                log.Append($" {name} {vol:F2}.");
+            }
+            Layer("실내 울림", "AMB_RoomTone.wav", 0.2f); // 12/9 플레이테스트: 가게 안인데 바람 소리는 부자연스러워 뺌
+            EditorUtility.SetDirty(bed);
+
+            var mem = flow.GetComponentInChildren<MemorySoundLayers>(true);
+            if (mem != null) { mem.layerVolume = 0.35f; mem.layerMix = new[] { 0.8f, 1.0f, 0.55f, 0.75f, 0.6f }; mem.memoryLayerGain = 1.6f; mem.nearDistance = 0.12f; mem.farDistance = 3f; mem.memorySpatialBlend = 0.35f; var bearRep = Object.FindFirstObjectByType<BearRepair>(FindObjectsInactive.Include); if (bearRep != null) mem.emitter = bearRep.transform; EditorUtility.SetDirty(mem); log.Append($" 기억 소리 겹: 곰 인형에서 3D(가까이 0.12m 이내 0.35), 기억 장면 1.6배·방 전체로 퍼짐, 소리 위치 {(bearRep != null ? bearRep.name : "못 찾음(실행 때 찾음)")}."); }
+            else log.Append(" 기억 소리(MemorySoundLayers) 못 찾음.");
+
+            // 단계 완료음 간격: 씬이 열려 있던 동안 예전 기본값(0.3)이 남아 저장되므로 여기서 직접 넣는다
+            var fb = Object.FindFirstObjectByType<FeedbackAudio>();
+            if (fb != null) { fb.stepDoneDelay = 0.5f; EditorUtility.SetDirty(fb); log.Append(" 단계 완료음 간격 0.5초."); }
+
+            EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
+            Debug.Log(log.Append($" 저장: {scene.path}").ToString());
         }
 
         static SoundBank EnsureSoundBank()
         {
             var bank = AssetDatabase.LoadAssetAtPath<SoundBank>(BankPath);
-            if (bank != null) { AddRattle(bank); AddInsert(bank); return bank; }
+            if (bank != null) { AddRattle(bank); AddInsert(bank); AddCalendarMark(bank); AddToolPlace(bank); return bank; }
             bank = ScriptableObject.CreateInstance<SoundBank>();
             void Add(SfxKey k, string file, float vol = 0.8f, float spatial = 1f, float jitter = 0.03f)
             {
@@ -1910,6 +2102,7 @@ namespace Dokkaebi.EditorTools
             Add(SfxKey.LatencyClick, "SFX_LatencyClick.wav", 0.9f, 0f, 0f); // 지연만 보려고 머리에서 들리게(2D)
             AddRattle(bank);
             AddInsert(bank);
+            AddCalendarMark(bank); AddToolPlace(bank);
             AssetDatabase.CreateAsset(bank, BankPath);
             return bank;
         }

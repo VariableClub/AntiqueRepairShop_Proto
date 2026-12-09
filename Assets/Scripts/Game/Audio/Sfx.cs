@@ -21,7 +21,7 @@ namespace Dokkaebi
         // 12/9: 한 번만 들려야 하는 소리는 같은 소리가 아직 나는 중이면 다시 재생하지 않는다 (띵동이 힌트·흐름에서 겹쳐 두 번 울리는 것 방지).
         // 짧게 반복되는 소리(Fit·Insert·Rattle·Extract 등)는 겹쳐도 되지만 같은 프레임의 중복은 건너뛴다
         static bool IsSingle(SfxKey k) => k == SfxKey.DoorBell || k == SfxKey.Appear || k == SfxKey.Transform || k == SfxKey.LampOn
-            || k == SfxKey.Pen || k == SfxKey.StepDone || k == SfxKey.RepairDone;
+            || k == SfxKey.Pen || k == SfxKey.CalendarMark || k == SfxKey.StepDone || k == SfxKey.RepairDone;
         readonly Dictionary<SfxKey, AudioSource> lastSource = new Dictionary<SfxKey, AudioSource>();
         readonly Dictionary<SfxKey, float> lastTime = new Dictionary<SfxKey, float>();
         const float SameFrameGap = 0.04f;

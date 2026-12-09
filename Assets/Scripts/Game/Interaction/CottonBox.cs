@@ -24,10 +24,15 @@ namespace Dokkaebi
         float nextZoneSearch;
         bool finished;
 
+        // 12/9 저녁: 솜 상자째 도구 상자에 넣는다. 옮기는 동안 솜이 쏟아지지 않게, 솜 상자가 자리에 고정된 뒤에 솜을 만든다
+        Grabbable holder;
+        bool HolderMoving => holder != null && !holder.Locked;
+
         void Start()
         {
+            holder = GetComponentInParent<Grabbable>();
             if (template != null) template.gameObject.SetActive(false);
-            Spawn();
+            if (!HolderMoving) Spawn();
         }
 
         // 솜 넣는 자리 찾기 (acceptKey "cotton"). 곰 인형 세트가 꺼져 있어도 찾는다. 못 찾으면 1초마다 다시
@@ -50,7 +55,7 @@ namespace Dokkaebi
 
         void Update()
         {
-            if (finished) return;
+            if (finished || HolderMoving) return;
             if (AllInserted)
             {
                 // 남은 덩어리를 숨긴다. 손에 들고 있으면 놓을 때까지 기다린다
