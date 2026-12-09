@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -71,7 +72,15 @@ namespace Dokkaebi
             return cam != null ? cam.transform.position + cam.transform.forward * 0.5f : Vector3.zero;
         }
 
-        void OnFitted(string item, string key) { Sfx.Play(SfxKey.Fit, Where(item)); }
+        [Tooltip("단계 완료 소리를 부품 결합 소리(탕)보다 이만큼 늦춰 겹치지 않게 (초, 12/9)")]
+        public float stepDoneDelay = 0.3f;
+
+        // 12/9 교수님 피드백: 부품을 넣을 때 '탕'. 곰 인형의 솜·눈 단추는 탕, 바느질 한 땀과 도구 정리는 맑은 소리 그대로
+        void OnFitted(string item, string key)
+        {
+            bool stitch = key != null && (key.StartsWith("stitch") || key.StartsWith("hole"));
+            Sfx.Play(item != "intro" && !stitch ? SfxKey.Insert : SfxKey.Fit, Where(item));
+        }
 
         void OnWrong(string item, int step)
         {
@@ -79,7 +88,17 @@ namespace Dokkaebi
             Sfx.Play(s != null ? s.wrongSound : SfxKey.WrongCloth, Where(item));
         }
 
-        void OnStep(string item, int step) { if (item != "prologue") Sfx.Play(SfxKey.StepDone, Where(item), 0.6f); }
+        void OnStep(string item, int step)
+        {
+            if (item == "intro") return;
+            StartCoroutine(PlayLater(SfxKey.StepDone, Where(item), 0.6f, stepDoneDelay)); // 같은 순간의 탕·꺼냄 소리와 겹치지 않게
+        }
+
+        IEnumerator PlayLater(SfxKey key, Vector3 at, float volume, float delay)
+        {
+            if (delay > 0f) yield return new WaitForSeconds(delay);
+            Sfx.Play(key, at, volume);
+        }
 
         void OnWarning(string item, int step, float ratio)
         {

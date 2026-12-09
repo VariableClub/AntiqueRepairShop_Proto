@@ -32,18 +32,20 @@ namespace Dokkaebi
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { gateKnown = false; repairStep = 0; }
+        static void ResetStatics() { gateKnown = false; repairMask = 0; }
 
-        // 수선 단계별 잡기 (12/5 실행 확인 '프롤로그에서 도구 정리는 안 하고 솜·바늘만 만짐' → 해당 단계에서만 잡히게).
+        // 수선 단계별 잡기 (12/5 실행 확인 '도입부에서 도구 정리는 안 하고 솜·바늘만 만짐' → 해당 단계에서만 잡히게).
         //  onlyInRepairStep이 0이 아닌 물건은 지금 수선 단계(repairStep)가 그 값일 때만 잡힌다 (솜 3단계, 바늘 5단계).
         //  repairStep은 BearRepair가 단계를 바꿀 때, GameFlow가 상태를 바꿀 때(S2가 아니면 0) 정한다. 상태 규칙(SetAllowed)과 둘 다 맞아야 잡힌다
-        static int repairStep;
-        public static void SetRepairStep(int step)
+        // 12/9 교수님 피드백 '수리 순서를 강제하지 않는다': 단계가 하나가 아니라 '지금 할 수 있는 단계들'(비트 마스크, 1<<단계)이다
+        static int repairMask;
+        public static void SetRepairMask(int mask)
         {
-            if (repairStep == step) return;
-            repairStep = step;
+            if (repairMask == mask) return;
+            repairMask = mask;
             ForEach(g => g.ApplyEnabled());
         }
+        public static void SetRepairStep(int step) { SetRepairMask(step > 0 ? 1 << step : 0); }
 
         // 새로 생긴 물건에 지금 상태의 잡기·물리 규칙을 적용한다
         public void ApplyGate()
@@ -236,7 +238,7 @@ namespace Dokkaebi
             ApplyEnabled();
         }
 
-        bool StepOk => onlyInRepairStep == 0 || onlyInRepairStep == repairStep;
+        bool StepOk => onlyInRepairStep == 0 || (repairMask & (1 << onlyInRepairStep)) != 0;
 
         void ApplyEnabled()
         {

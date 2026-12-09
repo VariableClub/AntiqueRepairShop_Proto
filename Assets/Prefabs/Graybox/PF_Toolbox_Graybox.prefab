@@ -300,7 +300,7 @@ MonoBehaviour:
   tiltTwoSided: 0
   detectRadius: 0.1
   bounceWrong: 1
-  itemId: prologue
+  itemId: intro
   step: 0
   forceJudge: 0
   push:
@@ -455,7 +455,7 @@ MonoBehaviour:
   tiltTwoSided: 0
   detectRadius: 0.1
   bounceWrong: 1
-  itemId: prologue
+  itemId: intro
   step: 0
   forceJudge: 0
   push:
@@ -1819,7 +1819,7 @@ MonoBehaviour:
   tiltTwoSided: 0
   detectRadius: 0.1
   bounceWrong: 1
-  itemId: prologue
+  itemId: intro
   step: 0
   forceJudge: 0
   push:
@@ -1884,7 +1884,7 @@ MonoBehaviour:
   tiltTwoSided: 0
   detectRadius: 0.1
   bounceWrong: 1
-  itemId: prologue
+  itemId: intro
   step: 0
   forceJudge: 0
   push:

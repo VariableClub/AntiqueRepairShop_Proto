@@ -10,7 +10,7 @@ namespace Dokkaebi
     //  V : 기억 영상 재생 방식 바꾸기 (자동 → 알파만 → 검은 배경만 → 콘티만, MEM-06 확인)
     //  R : 수선 기록 출력
     //  L : 에어팟 지연 확인 (기기에서는 왼손 메뉴 버튼, SND-04)
-    //  H : 지금 프롤로그·수선 단계의 힌트를 한 단계 올리기 (HNT-01~04 확인, 기다리지 않고)
+    //  H : 지금 도입부·수선 단계의 힌트를 한 단계 올리기 (HNT-01~04 확인, 기다리지 않고)
     public class DebugKeys : MonoBehaviour
     {
         public GameFlow flow;

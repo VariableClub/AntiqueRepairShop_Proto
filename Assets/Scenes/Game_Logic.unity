@@ -8860,7 +8860,7 @@ MonoBehaviour:
     where: {fileID: 1344682576}
     data: {fileID: 11400000, guid: cd897681a959d416097bc0eefeeb8204, type: 2}
     wrongSound: 1
-  - itemId: prologue
+  - itemId: intro
     where: {fileID: 831819795}
     data: {fileID: 0}
     wrongSound: 1
@@ -9988,7 +9988,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Dokkaebi.GameFlow
   tableHeight: 0.9
   calibrator: {fileID: 1626686501}
-  prologue: {fileID: 1785924276}
+  intro: {fileID: 1785924276}
   bear: {fileID: 1344682583}
   bearData: {fileID: 11400000, guid: cd897681a959d416097bc0eefeeb8204, type: 2}
   bearSet: {fileID: 1873311582}
@@ -11021,7 +11021,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d168e4056b7de5a428c8304a14aa9253, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Dokkaebi.PrologueController
+  m_EditorClassIdentifier: Assembly-CSharp::Dokkaebi.IntroController
   lid: {fileID: 831819797}
   lidHandle: {fileID: 831819796}
   toolSlots:
@@ -11534,7 +11534,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Dokkaebi.HintDirector
   repair: {fileID: 1344682583}
-  prologue: {fileID: 1785924276}
+  intro: {fileID: 1785924276}
   data: {fileID: 11400000, guid: cd897681a959d416097bc0eefeeb8204, type: 2}
   dialogue: {fileID: 1537220403}
   lineAnchor: {fileID: 1344682576}

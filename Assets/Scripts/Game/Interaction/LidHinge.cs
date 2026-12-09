@@ -6,13 +6,13 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace Dokkaebi
 {
-    // 경첩 뚜껑 잡아 올리기 (7주차 P0 프롤로그 '상자 열기', 12/5 작업 지침).
+    // 경첩 뚜껑 잡아 올리기 (7주차 P0 도입부 '상자 열기', 12/5 작업 지침).
     //  - 도구 상자는 조금 열린 상태(startAngle)로 시작한다. 뚜껑을 잡고 위로 올리면 경첩(이 오브젝트의 로컬 X축)을 따라 돈다
     //  - 각도는 손 위치로만 정한다: 경첩 축에 수직인 평면에서 '잡은 순간의 손 방향 → 지금 손 방향' 각만큼 뚜껑이 따라 돈다.
     //    VR Template의 XRKnob은 손목 비틀기로도 돌아가서(손잡이 돌리기용) 뚜껑에는 맞지 않아 쓰지 않았다
     //  - openAngle을 넘기면 열린 것으로 보고, 손을 놓게 한 뒤 fullAngle까지 저절로 젖혀져 고정된다 (다시 닫지 않는다)
     //  - 물리(HingeJoint)를 쓰지 않는다: 작업대 높이를 앱 시작 때 옮기므로(SYS-01) 월드에 묶인 관절 기준점이 어긋나기 때문
-    //  - 잡을 수 있는지는 allowGrab으로 켜고 끈다 (PrologueController가 상자 열기 단계에서만 켠다)
+    //  - 잡을 수 있는지는 allowGrab으로 켜고 끈다 (IntroController가 상자 열기 단계에서만 켠다)
     //  - 닫아도 다시 열린다 (12/5 실행 확인 '처음에 상자를 닫을 수 있어 닫아야 하는 줄 알 수 있음'):
     //    잡은 채로는 0°까지 내려가지만, 놓았을 때 startAngle보다 닫혀 있으면 reopenTime에 걸쳐 startAngle로 다시 들린다
     //  충돌체는 자식(뚜껑 판·손잡이)의 것을 쓴다 (XRBaseInteractable 기본 동작)
@@ -176,7 +176,7 @@ namespace Dokkaebi
             settle = null;
         }
 
-        // 힌트 2단계 신호 (프롤로그 '상자 열기'): 뚜껑이 한 번 살짝 들썩였다 내려온다. 잡고 있거나 열린 뒤에는 하지 않는다
+        // 힌트 2단계 신호 (도입부 '상자 열기'): 뚜껑이 한 번 살짝 들썩였다 내려온다. 잡고 있거나 열린 뒤에는 하지 않는다
         public void Wiggle(float amount, float time = 0.5f)
         {
             if (Opened || isSelected || settle != null) return;

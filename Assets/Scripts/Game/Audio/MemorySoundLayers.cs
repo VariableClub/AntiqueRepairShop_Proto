@@ -13,7 +13,7 @@ namespace Dokkaebi
     public class MemorySoundLayers : MonoBehaviour
     {
         public AntiqueData data;
-        [Range(0f, 1f)] public float layerVolume = 0.55f;
+        [Range(0f, 1f)] public float layerVolume = 0.85f; // 12/9 교수님 피드백 '전반적으로 크게 붕~~': 0.55에서 올림 (단계별 겹이 쌓이는 소리)
         [Tooltip("한 겹이 들어올 때 커지는 시간 (초)")]
         public float layerFadeIn = 1.2f;
         public float crossFade = 1.5f;

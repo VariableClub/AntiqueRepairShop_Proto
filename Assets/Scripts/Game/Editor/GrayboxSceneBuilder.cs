@@ -54,7 +54,7 @@ namespace Dokkaebi.EditorTools
         const string BearTornFbx = "Assets/Art/Models/SM_Bear_Torn.fbx";               // 수선 전: 몸 + 배 속 단추 + 접힌 쪽지
         const string BearRepairedFbx = "Assets/Art/Models/SM_Bear_Repaired.fbx";       // 수선 후
         const string StuffingFbx = "Assets/Art/Models/SM_Bear_Stuffing_Interactive.fbx"; // 솜 덩어리
-        const string DriverFbx = "Assets/Art/Models/SM_Tool_Driver.fbx";               // 프롤로그 작은 드라이버
+        const string DriverFbx = "Assets/Art/Models/SM_Tool_Driver.fbx";               // 도입부 작은 드라이버
         // EP01 기억 영상 완성본 (11/27). 원본 input.realesrgan.1.mp4는 7680×4320이라 Quest용으로 1920×1080 H.264(30fps, 20.0초, 검은 배경)로 줄인 것
         const string MemoryVideoEP01 = "Assets/Art/Videos/EP01_Memory_Final.mp4";
         const string MemoryVideoEP01Temp = "Assets/Art/Videos/EP01_Memory_Temp.mp4";    // 이전 임시 영상 (1912×1080, 20.2초). 연결돼 있으면 완성본으로 바꾼다
@@ -136,8 +136,8 @@ namespace Dokkaebi.EditorTools
             var table_ = BuildTable(env, out var lamp, out var lampShade, out var calendar, out var calendarMarks);
             BuildBlockouts(env);
 
-            // ---- 프롤로그 ----
-            var prologue = BuildPrologue(table_);
+            // ---- 도입부 ----
+            var intro = BuildIntro(table_);
 
             // ---- 곰 인형 ----
             var bearSet = new GameObject("곰 인형 세트");
@@ -167,7 +167,7 @@ namespace Dokkaebi.EditorTools
             var feedback = new GameObject("조작 피드백 소리 (REP-01~04)").AddComponent<FeedbackAudio>();
             feedback.transform.SetParent(systems.transform, false);
             feedback.items.Add(new FeedbackAudio.ItemSpot { itemId = "bear", where = repair.bear.transform, data = bearData, wrongSound = SfxKey.WrongCloth });
-            feedback.items.Add(new FeedbackAudio.ItemSpot { itemId = "prologue", where = prologue.lid != null ? prologue.lid.transform.parent : table_, data = null, wrongSound = SfxKey.WrongCloth }); // 도구 상자
+            feedback.items.Add(new FeedbackAudio.ItemSpot { itemId = "intro", where = intro.lid != null ? intro.lid.transform.parent : table_, data = null, wrongSound = SfxKey.WrongCloth }); // 도구 상자
 
             var fader = systems.AddComponent<ScreenFader>();
             fader.fadeMaterial = EnsureShaderMat("암전", ShaderFade);
@@ -220,7 +220,7 @@ namespace Dokkaebi.EditorTools
             var flow = systems.AddComponent<GameFlow>();
             flow.tableHeight = H;
             flow.calibrator = calib;
-            flow.prologue = prologue;
+            flow.intro = intro;
             flow.bear = repair;
             flow.bearData = bearData;
             flow.bearSet = bearSet;
@@ -243,7 +243,7 @@ namespace Dokkaebi.EditorTools
             var hints = new GameObject("힌트 (HNT-01~04)").AddComponent<HintDirector>();
             hints.transform.SetParent(systems.transform, false);
             hints.repair = repair;
-            hints.prologue = prologue; // 7주차 P0: 프롤로그(상자 열기·도구 정리·문 보기)에도 힌트
+            hints.intro = intro; // 7주차 P0: 도입부(상자 열기·도구 정리·문 보기)에도 힌트
             hints.data = bearData;
             hints.dialogue = dialogue;
             hints.lineAnchor = repair.bear.transform;
@@ -280,7 +280,7 @@ namespace Dokkaebi.EditorTools
             Prim(PrimitiveType.Cube, "뒤쪽 벽", env, new Vector3(0f, 1.2f, -1.15f), new Vector3(3f, 2.4f, 0.05f), wall, true);
             Prim(PrimitiveType.Cube, "왼쪽 벽", env, new Vector3(-1.4f, 1.2f, 0.15f), new Vector3(0.05f, 2.4f, 2.6f), wall, true);
             Prim(PrimitiveType.Cube, "오른쪽 벽", env, new Vector3(1.4f, 1.2f, 0.15f), new Vector3(0.05f, 2.4f, 2.6f), wall, true);
-            // 정면 출입문 + 출입문 종: 7주차부터 그레이박스 프리팹 (경첩으로 열림, 문 보기 레이 판정. 프롤로그 절 참고)
+            // 정면 출입문 + 출입문 종: 7주차부터 그레이박스 프리팹 (경첩으로 열림, 문 보기 레이 판정. 도입부 절 참고)
             PlaceDoor(env);
             Prim(PrimitiveType.Cube, "뒤쪽 작은 창", env, new Vector3(0f, 1.45f, -1.12f), new Vector3(0.6f, 0.45f, 0.03f), Mat("창", new Color(0.12f, 0.16f, 0.25f)), false);
             BuildCeiling(env);
@@ -536,7 +536,7 @@ namespace Dokkaebi.EditorTools
             return zone;
         }
 
-        // ================= 프롤로그 (7주차 P0: 도구 상자 하나 + 출입문, 12/5 작업 지침) =================
+        // ================= 도입부 (7주차 P0: 도구 상자 하나 + 출입문, 12/5 작업 지침) =================
         //  - 트레이와 도구함을 둘 다 지우고 도구 상자 하나로 바꿨다. 상자 안에 도구 홈 4개, 뚜껑 안쪽에 할머니 메모
         //  - 도구 상자·출입문은 기본 도형(그레이박스) 프리팹으로 만든다 (Assets/Prefabs/Graybox). 정식 모델이 나오면 프리팹 안의
         //    「몸체」「뚜껑」「문짝」 모습만 바꾼다. 판정·연결은 이름으로 찾으므로 아래 *Name 오브젝트(경첩·홈·도구 자리·손잡이 등)는 이름을 유지한다
@@ -579,11 +579,11 @@ namespace Dokkaebi.EditorTools
         static readonly Vector3 DoorHingePos = new Vector3(0.10f, 0f, 1.40f);
         static readonly Vector3 DoorLeafSize = new Vector3(0.9f, 2.0f, 0.04f);
 
-        static Transform lastDoor; // BuildRoom이 놓은 출입문 (BuildPrologue가 연결)
+        static Transform lastDoor; // BuildRoom이 놓은 출입문 (BuildIntro가 연결)
 
-        static PrologueController BuildPrologue(Transform table)
+        static IntroController BuildIntro(Transform table)
         {
-            var root = new GameObject("프롤로그").transform;
+            var root = new GameObject("도입부").transform;
             root.SetParent(table, false);
 
             // 흩어진 도구 4개 (도구 구성·모양은 이전과 같다)
@@ -642,11 +642,11 @@ namespace Dokkaebi.EditorTools
 
             // 도구 상자 (프리팹) + 출입문 연결
             var box = PlacePrefab(ToolboxPrefabPath, BuildToolboxGraybox, root, ToolboxPos, Quaternion.identity, ToolboxInstanceName);
-            var pc = root.gameObject.AddComponent<PrologueController>();
+            var pc = root.gameObject.AddComponent<IntroController>();
             WireToolbox(pc, box.transform);
             WireTools(pc, root);
             if (lastDoor != null) WireDoor(pc, lastDoor);
-            else Debug.LogWarning("[씬 만들기] 출입문 프리팹이 없어 프롤로그 문 보기가 연결되지 않음");
+            else Debug.LogWarning("[씬 만들기] 출입문 프리팹이 없어 도입부 문 보기가 연결되지 않음");
             return pc;
         }
 
@@ -703,7 +703,7 @@ namespace Dokkaebi.EditorTools
                 s.angleMode = AngleMode.AxisLine;
                 s.angleTolerance = ToolSlotAngleTol;
                 s.detectRadius = ToolSlotDetect;
-                s.itemId = "prologue";
+                s.itemId = "intro";
                 s.step = 0;
                 s.active = false;
             }
@@ -904,9 +904,9 @@ namespace Dokkaebi.EditorTools
             Debug.Log(log.ToString());
         }
 
-        // ---- 프롤로그 연결 (씬 만들기와 「열린 씬에 7주차 프롤로그 반영」이 같이 쓴다) ----
+        // ---- 도입부 연결 (씬 만들기와 「열린 씬에 7주차 도입부 반영」이 같이 쓴다) ----
 
-        static void WireToolbox(PrologueController pc, Transform box)
+        static void WireToolbox(IntroController pc, Transform box)
         {
             var hinge = FindDeep(box, LidHingeName);
             pc.lid = hinge != null ? hinge.GetComponent<LidHinge>() : null;
@@ -920,12 +920,12 @@ namespace Dokkaebi.EditorTools
                 var g = FindDeep(box, SlotGlowName(i));
                 pc.toolSlots[i] = s != null ? s.GetComponent<FitSocket>() : null;
                 pc.slotGlows[i] = g != null ? g.GetComponent<Renderer>() : null;
-                if (pc.toolSlots[i] == null) Debug.LogWarning($"[프롤로그 연결] 도구 상자에서 '{SlotName(i)}'를 찾지 못함");
+                if (pc.toolSlots[i] == null) Debug.LogWarning($"[도입부 연결] 도구 상자에서 '{SlotName(i)}'를 찾지 못함");
             }
-            if (pc.lid == null) Debug.LogWarning($"[프롤로그 연결] 도구 상자에서 '{LidHingeName}'(LidHinge)를 찾지 못함");
+            if (pc.lid == null) Debug.LogWarning($"[도입부 연결] 도구 상자에서 '{LidHingeName}'(LidHinge)를 찾지 못함");
         }
 
-        static void WireTools(PrologueController pc, Transform root)
+        static void WireTools(IntroController pc, Transform root)
         {
             pc.toolGlows = new Renderer[ToolKeys.Length];
             for (int i = 0; i < ToolKeys.Length; i++)
@@ -936,7 +936,7 @@ namespace Dokkaebi.EditorTools
             }
         }
 
-        static void WireDoor(PrologueController pc, Transform door)
+        static void WireDoor(IntroController pc, Transform door)
         {
             var hinge = FindDeep(door, DoorHingeName);
             pc.doorHinge = hinge;
@@ -944,22 +944,22 @@ namespace Dokkaebi.EditorTools
             pc.doorClosedEuler = hinge != null ? hinge.localEulerAngles : Vector3.zero;
             pc.doorBell = FindDeep(door, DoorBellName);
             pc.doorHandle = FindDeep(door, DoorHandleName);
-            if (pc.doorLook == null) Debug.LogWarning($"[프롤로그 연결] 출입문에서 '{DoorHingeName}'(GazeTarget)를 찾지 못함");
+            if (pc.doorLook == null) Debug.LogWarning($"[도입부 연결] 출입문에서 '{DoorHingeName}'(GazeTarget)를 찾지 못함");
         }
 
-        // 이미 만든 씬(신주연 아트 배치 포함)에 7주차 P0 프롤로그를 반영한다. 씬을 다시 만들면 손으로 배치한 아트가 사라지므로 이 메뉴를 쓴다.
-        //  - 프롤로그 아래 트레이·홈·도구 자리·도구함(뚜껑·메모 포함)을 지우고 도구 상자 프리팹을 놓는다. 도구 4개는 지우지 않고 자리만 옮긴다
+        // 이미 만든 씬(신주연 아트 배치 포함)에 7주차 P0 도입부를 반영한다. 씬을 다시 만들면 손으로 배치한 아트가 사라지므로 이 메뉴를 쓴다.
+        //  - 도입부 아래 트레이·홈·도구 자리·도구함(뚜껑·메모 포함)을 지우고 도구 상자 프리팹을 놓는다. 도구 4개는 지우지 않고 자리만 옮긴다
         //  - 공간의 「정면 출입문」「출입문 종」을 지우고 출입문 프리팹을 놓는다
-        //  - PrologueController·GameFlow(종)·HintDirector(프롤로그)·조작 피드백 소리를 다시 연결한다. 여러 번 실행해도 같다
-        [MenuItem("도깨비/열린 씬에 7주차 프롤로그 반영 (도구 상자·출입문, 12월 5일)")]
-        public static void ApplyPrologueWeek7ToOpenScene()
+        //  - IntroController·GameFlow(종)·HintDirector(도입부)·조작 피드백 소리를 다시 연결한다. 여러 번 실행해도 같다
+        [MenuItem("도깨비/열린 씬에 7주차 도입부 반영 (도구 상자·출입문, 12월 5일)")]
+        public static void ApplyIntroWeek7ToOpenScene()
         {
             mats.Clear();
             EnsureFolder(MatDir);
-            var pc = Object.FindFirstObjectByType<PrologueController>(FindObjectsInactive.Include);
+            var pc = Object.FindFirstObjectByType<IntroController>(FindObjectsInactive.Include);
             var env = GameObject.Find("공간 (회색 박스)");
-            if (pc == null || env == null) { Debug.LogWarning("[7주차 프롤로그] PrologueController 또는 '공간 (회색 박스)'를 찾지 못함. Game_Logic 씬을 열고 다시 실행"); return; }
-            var log = new System.Text.StringBuilder("[7주차 프롤로그]");
+            if (pc == null || env == null) { Debug.LogWarning("[7주차 도입부] IntroController 또는 '공간 (회색 박스)'를 찾지 못함. Game_Logic 씬을 열고 다시 실행"); return; }
+            var log = new System.Text.StringBuilder("[7주차 도입부]");
             var root = pc.transform;
 
             // 1. 옛 트레이·도구함 지우기 (도구는 남긴다)
@@ -977,13 +977,13 @@ namespace Dokkaebi.EditorTools
 
             // 2. 도구 상자 프리팹 + 도구 자리 옮기기
             var box = PlacePrefab(ToolboxPrefabPath, BuildToolboxGraybox, root, ToolboxPos, Quaternion.identity, ToolboxInstanceName);
-            Undo.RegisterCreatedObjectUndo(box, "7주차 프롤로그");
+            Undo.RegisterCreatedObjectUndo(box, "7주차 도입부");
             var toolPos = ToolStartPos;
             for (int i = 0; i < ToolKeys.Length; i++)
             {
                 var tool = FindDeep(root, ToolName(i));
                 if (tool == null) { log.Append($" '{ToolName(i)}' 없음."); continue; }
-                Undo.RecordObject(tool, "7주차 프롤로그");
+                Undo.RecordObject(tool, "7주차 도입부");
                 tool.SetPositionAndRotation(toolPos[i], Quaternion.Euler(0f, ToolStartYaw[i], 0f));
             }
             WireToolbox(pc, box.transform);
@@ -997,7 +997,7 @@ namespace Dokkaebi.EditorTools
                 if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
             }
             var door = PlaceDoor(env.transform);
-            Undo.RegisterCreatedObjectUndo(door.gameObject, "7주차 프롤로그");
+            Undo.RegisterCreatedObjectUndo(door.gameObject, "7주차 도입부");
             WireDoor(pc, door);
             log.Append(" 출입문 프리팹 놓음.");
 
@@ -1005,11 +1005,11 @@ namespace Dokkaebi.EditorTools
             var flow = Object.FindFirstObjectByType<GameFlow>(FindObjectsInactive.Include);
             if (flow != null) { flow.doorBell = pc.doorBell; EditorUtility.SetDirty(flow); }
             var hints = Object.FindFirstObjectByType<HintDirector>(FindObjectsInactive.Include);
-            if (hints != null) { hints.prologue = pc; EditorUtility.SetDirty(hints); }
+            if (hints != null) { hints.intro = pc; EditorUtility.SetDirty(hints); }
             var feedback = Object.FindFirstObjectByType<FeedbackAudio>(FindObjectsInactive.Include);
             if (feedback != null)
             {
-                foreach (var spot in feedback.items) if (spot != null && spot.itemId == "prologue") spot.where = box.transform;
+                foreach (var spot in feedback.items) if (spot != null && spot.itemId == "intro") spot.where = box.transform;
                 EditorUtility.SetDirty(feedback);
             }
             EditorUtility.SetDirty(pc);
@@ -1298,7 +1298,7 @@ namespace Dokkaebi.EditorTools
             cbox.template = cottonT.GetComponent<Grabbable>();
             cbox.spawnPoint = cottonSpawn;
 
-            // 부품 칸 - 오래된 필름 한 통 (셋째 밤, 프롤로그부터 보임)
+            // 부품 칸 - 오래된 필름 한 통 (셋째 밤, 도입부부터 보임)
             Prim(PrimitiveType.Cylinder, "오래된 필름 (셋째 밤)", table, new Vector3(-0.54f, H + 0.04f, 0.6f), new Vector3(0.03f, 0.02f, 0.03f), Mat("필름", new Color(0.15f, 0.15f, 0.15f)), false);
 
             // ---- 상태 표현·수선 진행 ----
@@ -1634,7 +1634,7 @@ namespace Dokkaebi.EditorTools
         //    (1차에서는 고정 밝기라 '너무 밝고 기억 연출 때도 밝음' 실기 확인)
         //  - 뚜껑을 100° → 117° 열어, 선 자리(눈 높이 H+0.55, 메모에서 약 0.9m 앞)를 향해 종이가 27° 위를 본다
         //  - 10초 안 볼 때 빛: 종이 뒤에 겹친 큰 판(깜빡임, 투박함) → 종이 바깥 얇은 테두리 3mm
-        static string MemoTexPath => $"{HandDir}/Memo_Grandma_Prologue.png";
+        static string MemoTexPath => $"{HandDir}/Memo_Grandma_Intro.png";
         static readonly Vector3 MemoPaperSize = new Vector3(0.215f, 0.075f, 1f); // 12/4: 20×10 → 21.5×7.5cm (뚜껑 폭 22cm가 한계)
         // 12/4 '조금만 멀어져도 안 보임': 글씨 모양은 그대로 두고 텍스처 둘레 빈 여백을 잘라(재질 tiling/offset) 같은 손글씨를 약 1.25배로.
         //  원본 1536×768에서 글씨는 x 139~1387, y 204~528 → x 95~1431, y 133~599(종이 비율 2.87:1)만 보이게 한다
@@ -1835,7 +1835,7 @@ namespace Dokkaebi.EditorTools
                     if (changed) vi.SaveAndReimport();
                 }
             }
-            foreach (var path in new[] { $"{HandDir}/Note_N01.png", $"{HandDir}/Memo_Grandma_Prologue.png" })
+            foreach (var path in new[] { $"{HandDir}/Note_N01.png", $"{HandDir}/Memo_Grandma_Intro.png" })
             {
                 if (AssetImporter.GetAtPath(path) is TextureImporter ti && (ti.wrapMode != TextureWrapMode.Clamp || ti.anisoLevel < 4))
                 {
@@ -1859,10 +1859,32 @@ namespace Dokkaebi.EditorTools
             Debug.Log("[씬 만들기] 효과음 묶음에 달그락(Rattle) 추가");
         }
 
+        // 탕 (12/9): 자체 합성음 SFX_Bear_Insert/SFX_Insert_Tang.wav. 효과음 묶음에 칸이 없을 때만 넣는다
+        const string InsertClipPath = "Assets/Audio/SFX/SFX_Bear_Insert/SFX_Insert_Tang.wav";
+        static void AddInsert(SoundBank bank)
+        {
+            if (bank.Find(SfxKey.Insert) != null) return;
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(InsertClipPath);
+            if (clip == null) { Debug.LogWarning($"[씬 만들기] 탕 소리가 없음: {InsertClipPath}"); return; }
+            bank.entries.Add(new SoundBank.Entry { key = SfxKey.Insert, clip = clip, volume = 0.9f, spatial = 1f, pitchJitter = 0.04f });
+            EditorUtility.SetDirty(bank);
+            Debug.Log("[씬 만들기] 효과음 묶음에 탕(Insert) 추가");
+        }
+
+        // 이미 만든 씬을 다시 만들지 않고 효과음 묶음에만 12/9 소리(탕)를 넣는다
+        [MenuItem("도깨비/효과음 묶음에 12월 9일 소리 반영 (탕)")]
+        public static void ApplySounds1209()
+        {
+            var bank = AssetDatabase.LoadAssetAtPath<SoundBank>(BankPath);
+            if (bank == null) { Debug.LogWarning($"[12월 9일 소리] 효과음 묶음이 없음: {BankPath}"); return; }
+            AddInsert(bank);
+            AssetDatabase.SaveAssets();
+        }
+
         static SoundBank EnsureSoundBank()
         {
             var bank = AssetDatabase.LoadAssetAtPath<SoundBank>(BankPath);
-            if (bank != null) { AddRattle(bank); return bank; }
+            if (bank != null) { AddRattle(bank); AddInsert(bank); return bank; }
             bank = ScriptableObject.CreateInstance<SoundBank>();
             void Add(SfxKey k, string file, float vol = 0.8f, float spatial = 1f, float jitter = 0.03f)
             {
@@ -1887,6 +1909,7 @@ namespace Dokkaebi.EditorTools
             Add(SfxKey.WrongPlace, "SFX_WrongPlace.wav", 0.8f);
             Add(SfxKey.LatencyClick, "SFX_LatencyClick.wav", 0.9f, 0f, 0f); // 지연만 보려고 머리에서 들리게(2D)
             AddRattle(bank);
+            AddInsert(bank);
             AssetDatabase.CreateAsset(bank, BankPath);
             return bank;
         }

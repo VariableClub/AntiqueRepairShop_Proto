@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace Dokkaebi
 {
-    // 한 밤의 진행 상태 (기획서 21-1). Prologue와 Done은 MVP 흐름용으로 추가했다.
+    // 한 밤의 진행 상태 (기획서 21-1). Intro와 Done은 MVP 흐름용으로 추가했다.
     // Boot(높이 측정·스탠드 점등 전 검은 화면)은 3주차에 추가. 값 순서를 바꾸지 않도록 맨 뒤에 둔다.
     public enum NightState
     {
-        Prologue,
+        Intro,
         S1_Request,   // 의뢰
         S2_Repair,    // 수선
         S3_Memory,    // 기억 장면

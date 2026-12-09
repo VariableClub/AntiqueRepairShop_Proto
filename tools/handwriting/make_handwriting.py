@@ -10,7 +10,7 @@
 
 사용 예 (프로젝트 루트에서, 글꼴 두 개를 받은 폴더를 지정):
   python3 tools/handwriting/make_handwriting.py note Assets/Art/Textures/Handwriting/Note_N01.png Note_N01.png --fonts ~/fonts
-  python3 tools/handwriting/make_handwriting.py memo Assets/Art/Textures/Handwriting/Memo_Grandma_Prologue.png Memo.png --fonts ~/fonts
+  python3 tools/handwriting/make_handwriting.py memo Assets/Art/Textures/Handwriting/Memo_Grandma_Intro.png Memo.png --fonts ~/fonts
   문장은 아래 '문장' 부분에서 바꾼다 (대본 v1.2: BEAR_NOTE_001 「오늘도 데리러 갈게.」, PRO_NOTE_001 「물건이 망가져도, 기억까지 사라지는 건 아니란다.」)
 """
 import argparse, numpy as np

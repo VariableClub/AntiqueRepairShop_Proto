@@ -27,17 +27,17 @@ namespace Dokkaebi
     //    한 번의 1단계 = poolFadeIn초에 걸쳐 켜짐 → poolHold초 유지 → poolFadeOut초에 걸쳐 꺼짐. level1Repeat초마다 되풀이. 주변을 어둡게 하지 않는다.
     //    기억 연출 중(LightingDirector.InMemory)에는 하지 않는다. 빛 웅덩이는 크고 둥근 원이라 반환 선반 빛 윤곽(물건 모양)·3단계 빛 점(지름 1.4cm)과 모양이 다르다.
     // 시작값은 5주차 플레이테스트와 12월 힌트 타이밍 테스트(n=6, 기획서 7장)에서 조정한다.
-    // 프롤로그 적용 (7주차 P0, 12/5 작업 지침 '상자 열기 단계부터 힌트 시스템 전부 적용'):
-    //  - 상태가 Prologue이면 PrologueController를 막힘 단계로 쓴다: 1 = 상자 열기, 2 = 도구 정리, 3 = 문 보기 (prologue.HintStep)
+    // 도입부 적용 (7주차 P0, 12/5 작업 지침 '상자 열기 단계부터 힌트 시스템 전부 적용'):
+    //  - 상태가 Intro이면 IntroController를 막힘 단계로 쓴다: 1 = 상자 열기, 2 = 도구 정리, 3 = 문 보기 (intro.HintStep)
     //  - 시간·반복·만질 때 다시·기록 규칙은 곰 인형과 같다. 시간은 일반 단계 값(normalTimes), 발견 단계 없음
-    //  - 1단계 스포트라이트: 도구 상자(1·2단계) / 문(3단계). 2단계: 프롤로그에는 힌트 대사가 없으므로 2단계 신호만
-    //    (뚜껑 들썩 / 홈·도구 빛 / 띵동 다시, PrologueController.HintCue). 3단계 빛 점: 뚜껑 손잡이 / 빈 홈 / 문 손잡이
-    //  - 부품 결합(도구가 홈에 고정, itemId "prologue")과 막힘 단계가 바뀔 때 처음부터 센다
+    //  - 1단계 스포트라이트: 도구 상자(1·2단계) / 문(3단계). 2단계: 도입부에는 힌트 대사가 없으므로 2단계 신호만
+    //    (뚜껑 들썩 / 홈·도구 빛 / 띵동 다시, IntroController.HintCue). 3단계 빛 점: 뚜껑 손잡이 / 빈 홈 / 문 손잡이
+    //  - 부품 결합(도구가 홈에 고정, itemId "intro")과 막힘 단계가 바뀔 때 처음부터 센다
     public class HintDirector : MonoBehaviour
     {
         public BearRepair repair;
-        [Tooltip("프롤로그 (7주차 P0). 상태가 Prologue일 때 이것을 막힘 단계로 쓴다")]
-        public PrologueController prologue;
+        [Tooltip("도입부 (7주차 P0). 상태가 Intro일 때 이것을 막힘 단계로 쓴다")]
+        public IntroController intro;
         public AntiqueData data;
         public DialogueDisplay dialogue;
         [Tooltip("힌트 대사가 뜨는 자리 (물건 옆)")]
@@ -123,7 +123,7 @@ namespace Dokkaebi
         public float Elapsed { get; private set; }
 
         bool running;
-        bool prologueMode; // 지금 힌트 대상이 프롤로그인지 (Prologue 상태)
+        bool introMode; // 지금 힌트 대상이 도입부인지 (Intro 상태)
         int timedStep;
         float nextNudge, nextLine, nextAutoRattle, lastTouchCue = -999f;
         Grabbable watchedBear;
@@ -136,11 +136,11 @@ namespace Dokkaebi
         Renderer dotRenderer;
         Vector3 dotScale = Vector3.one;
 
-        string ItemId => prologueMode ? "prologue" : repair != null ? repair.itemId : "bear";
-        // 지금 막힘 단계 (프롤로그 1~3, 곰 인형 1~5, 0 = 없음)
-        int CurrentStep => prologueMode ? (prologue != null ? prologue.HintStep : 0) : (repair != null ? repair.CurrentStep : 0);
-        int MaxStep => prologueMode ? 3 : 5;
-        bool HasSubject => prologueMode ? prologue != null : repair != null;
+        string ItemId => introMode ? "intro" : repair != null ? repair.itemId : "bear";
+        // 지금 막힘 단계 (도입부 1~3, 곰 인형 1~5, 0 = 없음)
+        int CurrentStep => introMode ? (intro != null ? intro.HintStep : 0) : (repair != null ? repair.CurrentStep : 0);
+        int MaxStep => introMode ? 3 : 5;
+        bool HasSubject => introMode ? intro != null : repair != null;
 
         void Awake()
         {
@@ -217,7 +217,7 @@ namespace Dokkaebi
         // 막힘 지점별로 비출 부위: 중심(월드)과 반지름. 곰 인형이 움직이면 따라간다 (1~3단계 몸통, 4단계 머리, 5단계 바늘판)
         bool TryRegion(int step, out Vector3 center, out float radius)
         {
-            if (prologueMode) { radius = 0f; center = Vector3.zero; return prologue != null && prologue.HintRegion(step, out center, out radius); }
+            if (introMode) { radius = 0f; center = Vector3.zero; return intro != null && intro.HintRegion(step, out center, out radius); }
             int i = step - 1;
             center = Vector3.zero;
             radius = regionRadius != null && i >= 0 && i < regionRadius.Length ? regionRadius[i] : 0.13f;
@@ -250,7 +250,7 @@ namespace Dokkaebi
 
         string StuckPoint(int step)
         {
-            if (prologueMode) return step >= 1 && step <= PrologueController.HintStepNames.Length ? PrologueController.HintStepNames[step - 1] : $"프롤로그 {step}단계";
+            if (introMode) return step >= 1 && step <= IntroController.HintStepNames.Length ? IntroController.HintStepNames[step - 1] : $"도입부 {step}단계";
             return stuckPoints != null && step >= 1 && step <= stuckPoints.Length ? stuckPoints[step - 1] : $"{step}단계";
         }
 
@@ -266,7 +266,7 @@ namespace Dokkaebi
         LidHinge watchedLid;
         void WatchLid()
         {
-            var l = prologue != null ? prologue.lid : null;
+            var l = intro != null ? intro.lid : null;
             if (l == watchedLid) return;
             if (watchedLid != null) watchedLid.Grabbed -= OnLidGrabbed;
             watchedLid = l;
@@ -292,7 +292,7 @@ namespace Dokkaebi
         }
 
         // ---- 만질 때 이미 나온 힌트를 다시 (11/25) ----
-        void OnBearGrabbed(Grabbable g) { if (!prologueMode) TouchCue("곰 인형 잡음"); }
+        void OnBearGrabbed(Grabbable g) { if (!introMode) TouchCue("곰 인형 잡음"); }
         void OnWrong(string item, int step) { if (item == ItemId) TouchCue("틀린 조작"); }
 
         void TouchCue(string why)
@@ -310,13 +310,13 @@ namespace Dokkaebi
             Debug.Log($"[힌트] {ItemId}: {why} → 힌트 {Level}단계 다시 ({(said ? "대사" : Level >= 2 ? "2단계 신호" : "1단계 연출")})");
         }
 
-        // ---- 타이머 켜고 끄기 (21-5: S2 켬 / S3 멈춤 / 그 외 끔. 7주차: Prologue도 켬) ----
+        // ---- 타이머 켜고 끄기 (21-5: S2 켬 / S3 멈춤 / 그 외 끔. 7주차: Intro도 켬) ----
 
         void OnState(NightState s)
         {
-            bool wantPrologue = s == NightState.Prologue && prologue != null;
-            bool on = s == NightState.S2_Repair || wantPrologue;
-            if (running && (!on || wantPrologue != prologueMode))
+            bool wantIntro = s == NightState.Intro && intro != null;
+            bool on = s == NightState.S2_Repair || wantIntro;
+            if (running && (!on || wantIntro != introMode))
             {
                 ClearHints($"상태 {s}");
                 Debug.Log($"[힌트] {ItemId}: 타이머 정지 ({s})");
@@ -324,10 +324,10 @@ namespace Dokkaebi
             }
             if (on && !running)
             {
-                prologueMode = wantPrologue;
+                introMode = wantIntro;
                 running = true;
                 timedStep = 0;
-                ResetTimer(prologueMode ? "프롤로그 시작" : "수선 시작");
+                ResetTimer(introMode ? "도입부 시작" : "수선 시작");
             }
         }
 
@@ -372,7 +372,7 @@ namespace Dokkaebi
             SetLevel(0, why);
             if (lightDot != null) lightDot.SetActive(false);
             ReleaseSpot();
-            if (prologue != null) prologue.ClearHintCue();
+            if (intro != null) intro.ClearHintCue();
         }
 
         static bool IsHintLine(DialogueLine l) { return l != null && !string.IsNullOrEmpty(l.id) && l.id.StartsWith("H"); }
@@ -385,7 +385,7 @@ namespace Dokkaebi
             int step = CurrentStep;
             if (step < 1 || step > MaxStep)
             {
-                // 막힘 단계가 없는 구간 (프롤로그 문 열림 연출 등): 켜진 힌트를 끈다
+                // 막힘 단계가 없는 구간 (도입부 문 열림 연출 등): 켜진 힌트를 끈다
                 if (timedStep != 0) { timedStep = 0; ClearHints("힌트 단계 없음"); Elapsed = 0f; }
                 return;
             }
@@ -418,14 +418,14 @@ namespace Dokkaebi
 
         void ShowLevel2Cue(int step)
         {
-            if (prologueMode) { if (prologue != null) prologue.HintCue(step); return; }
+            if (introMode) { if (intro != null) intro.HintCue(step); return; }
             if (repair.ButtonInside && (step == 1 || step == 2)) repair.HintRattle(autoRattleShake, autoRattleVolume);
             else repair.HintGlow(step);
         }
 
         bool IsDiscovery(int step)
         {
-            if (prologueMode) return false;
+            if (introMode) return false;
             var s = data != null ? data.Step(step) : null;
             return s != null && s.discovery;
         }
@@ -526,7 +526,7 @@ namespace Dokkaebi
         // 손에 들고 있으면 그 손에 약한 진동 (11/25 변경, 이전: 몸통만 커졌다 작아짐 / 모델만 기울어짐)
         void Nudge(int step, Transform target)
         {
-            var view = !prologueMode && repair != null ? repair.view : null;
+            var view = !introMode && repair != null ? repair.view : null;
             if (view == null) return;
             view.HintTwitch(target != null ? target.position : view.transform.position + view.transform.forward);
         }
@@ -534,7 +534,7 @@ namespace Dokkaebi
         // HNT-03: 대본의 고정 대사를 물건 옆에. 셋째 밤처럼 대사가 없는 단계는 건너뛴다
         bool SayHint(int step)
         {
-            if (prologueMode) return false; // 프롤로그는 힌트 대사가 없다 → 2단계 신호(ShowLevel2Cue)로 대신
+            if (introMode) return false; // 도입부는 힌트 대사가 없다 → 2단계 신호(ShowLevel2Cue)로 대신
             var s = data != null ? data.Step(step) : null;
             if (s == null || string.IsNullOrEmpty(s.hintLine) || dialogue == null)
             {
@@ -555,7 +555,7 @@ namespace Dokkaebi
 
         Transform TargetFor(int step)
         {
-            if (prologueMode) return prologue != null ? prologue.HintTarget(step) : null;
+            if (introMode) return intro != null ? intro.HintTarget(step) : null;
             // 5단계: 다음 바늘구멍 (7주차 P1 띠 모드면 아직 지나지 않은 띠, NeedleStitch.HintTarget)
             var st = repair.stitch;
             if (step == 5 && st != null)
@@ -590,7 +590,7 @@ namespace Dokkaebi
         // ---- 에디터 확인용: 지금 단계의 힌트를 한 단계 올린다 ----
         public void DebugRaise()
         {
-            if (!running || !HasSubject || CurrentStep < 1 || CurrentStep > MaxStep) { Debug.Log("[확인용] 힌트는 프롤로그·S2 수선 중에만"); return; }
+            if (!running || !HasSubject || CurrentStep < 1 || CurrentStep > MaxStep) { Debug.Log("[확인용] 힌트는 도입부·S2 수선 중에만"); return; }
             if (Level >= 3) { Debug.Log("[확인용] 이미 힌트 3단계"); return; }
             var times = IsDiscovery(CurrentStep) ? discoveryTimes : normalTimes;
             Elapsed = Mathf.Max(Elapsed, times[Mathf.Min(Level, times.Length - 1)]);

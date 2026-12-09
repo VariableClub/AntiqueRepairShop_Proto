@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Dokkaebi
 {
-    // 프롤로그 (기획서 10장, 프롤로그 연출 정의서 v0.1 → 7주차 P0 대폭 수정, 12/5 작업 지침)
+    // 도입부 (기획서 10장, 도입부 연출 정의서 v0.1 → 7주차 P0 대폭 수정, 12/5 작업 지침)
     //  7주차 흐름: 상자 열기 → 메모 읽기 → 도구 정리 → 문소리(띵동) → 문 열림 → 첫째 밤 시작
     //   ① 상자 열기: 트레이·도구함 두 개를 도구 상자 하나로 합쳤다. 상자는 조금 열린 채 시작하고, 뚜껑을 잡고 위로 올리면 열린다 (LidHinge)
     //      이 단계부터 힌트 시스템(HintDirector)을 그대로 적용한다: 단계 1 = 상자 열기, 2 = 도구 정리, 3 = 문 보기
@@ -17,7 +17,7 @@ namespace Dokkaebi
     //  EP0-01 스탠드 점등(0~5초)은 GameFlow.Boot에서 한 뒤 Begin을 부른다. 도깨비 등장은 OnFinished를 받은 GameFlow가 한다
     //  홈·도구 빛 (11/25): 아직 빈 홈에 홈 모양 빛, 아직 넣지 않은 도구는 숨 쉬듯 빛. 도구를 들면 그 도구 빛은 꺼지고 맞는 홈 빛이 가까울수록 진해진다.
     //    7주차부터 이 빛은 자체 타이머(10초)가 아니라 HintDirector 2단계 신호(HintCue)로 켜진다 (힌트 시스템 하나로 통일)
-    public class PrologueController : MonoBehaviour
+    public class IntroController : MonoBehaviour
     {
         public enum Stage { None, Lid, Tidy, Door, Opening, Done }
 
@@ -110,8 +110,8 @@ namespace Dokkaebi
             CloseDoor();
             Current = Stage.Lid;
             if (lid != null) { lid.ResetLid(); lid.allowGrab = true; }
-            else { Debug.LogWarning("[프롤로그] 도구 상자 뚜껑(LidHinge)이 없어 상자 열기를 건너뜀"); StartTidy(); return; }
-            Debug.Log("[프롤로그] 시작: ① 조금 열린 도구 상자의 뚜껑을 들어 올린다");
+            else { Debug.LogWarning("[도입부] 도구 상자 뚜껑(LidHinge)이 없어 상자 열기를 건너뜀"); StartTidy(); return; }
+            Debug.Log("[도입부] 시작: ① 조금 열린 도구 상자의 뚜껑을 들어 올린다");
         }
 
         // ---- ① 상자 열기 → ② 메모(판정 없음) → ③ 도구 정리 ----
@@ -119,7 +119,7 @@ namespace Dokkaebi
         void OnLidOpened(LidHinge h)
         {
             if (Current != Stage.Lid) return;
-            Debug.Log("[프롤로그] 상자 열림 → ② 뚜껑 안쪽 메모(판정 없음) · ③ 도구 정리 시작");
+            Debug.Log("[도입부] 상자 열림 → ② 뚜껑 안쪽 메모(판정 없음) · ③ 도구 정리 시작");
             StartTidy();
         }
 
@@ -135,7 +135,7 @@ namespace Dokkaebi
         {
             if (Current != Stage.Tidy) return;
             placed++;
-            Debug.Log($"[프롤로그] 도구 정리 {placed}/{toolSlots.Length}");
+            Debug.Log($"[도입부] 도구 정리 {placed}/{toolSlots.Length}");
             // 진행했으니 켜진 빛은 끈다 (힌트 타이머는 HintDirector가 부품 결합 이벤트로 처음부터 센다)
             glowHint = false;
             SetGlows(false);
@@ -148,10 +148,10 @@ namespace Dokkaebi
         {
             Current = Stage.Door;
             RingBell();
-            Debug.Log("[프롤로그] 도구 정리 끝 → 띵동 (자리표시 소리). 문을 보면 열린다");
+            Debug.Log("[도입부] 도구 정리 끝 → 띵동 (자리표시 소리). 문을 보면 열린다");
             yield return new WaitForSeconds(lookDelayAfterBell);
             if (doorLook != null) doorLook.Activate();
-            else { Debug.LogWarning("[프롤로그] 문 보기 판정(GazeTarget)이 없어 바로 문을 연다"); OnDoorLooked(); }
+            else { Debug.LogWarning("[도입부] 문 보기 판정(GazeTarget)이 없어 바로 문을 연다"); OnDoorLooked(); }
         }
 
         void RingBell()
@@ -163,7 +163,7 @@ namespace Dokkaebi
         {
             if (Current != Stage.Door) return;
             Current = Stage.Opening;
-            Debug.Log("[프롤로그] 문을 봄 → 문 열림");
+            Debug.Log("[도입부] 문을 봄 → 문 열림");
             StartCoroutine(OpenDoorThenFinish());
         }
 
@@ -182,7 +182,7 @@ namespace Dokkaebi
             }
             Current = Stage.Done;
             Finished = true;
-            Debug.Log("[프롤로그] 끝 → 첫째 밤 (도깨비 등장)");
+            Debug.Log("[도입부] 끝 → 첫째 밤 (도깨비 등장)");
             OnFinished?.Invoke();
         }
 
@@ -229,7 +229,7 @@ namespace Dokkaebi
             return null;
         }
 
-        // 2단계 신호 (프롤로그에는 힌트 대사가 없다): 뚜껑이 들썩 / 홈·도구 빛 / 띵동 다시
+        // 2단계 신호 (도입부에는 힌트 대사가 없다): 뚜껑이 들썩 / 홈·도구 빛 / 띵동 다시
         public void HintCue(int step)
         {
             switch (step)
@@ -316,7 +316,7 @@ namespace Dokkaebi
                     if (doorLook != null && doorLook.active) doorLook.ForceConfirm();
                     break;
                 default:
-                    Debug.Log($"[확인용] 프롤로그 {Current}: 기다리면 다음으로 넘어감");
+                    Debug.Log($"[확인용] 도입부 {Current}: 기다리면 다음으로 넘어감");
                     break;
             }
         }

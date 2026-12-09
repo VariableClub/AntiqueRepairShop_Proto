@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Dokkaebi
@@ -10,8 +11,11 @@ namespace Dokkaebi
     //  3 넣기: 솜 3번
     //  4 맞추기: 단추를 눈 자리에 (1.5cm, 기울기 ±20°)
     //  5 바느질: 찢어진 곳 양옆 띠를 둘 다 지나기 = 1땀, 3땀 (7주차 P1, NeedleStitch.useBands. 이전: 바늘구멍 4개 순서 → 실 15cm 당기기)
-    // 판정은 현재 단계에서만 켠다. 예외: 살피기 단계에서는 다음 단계(꺼내기)도 함께 켜 두고,
-    // 꺼내기가 먼저 끝나면 1·2단계를 차례로 완료한다 (11장, 21-4, 결정 1 재검토 11/6).
+    // 순서 해제 (12/9 교수님 피드백 '수리 순서를 강제하지 않도록'): 단계를 한 줄로 세우지 않고 '완료한 단계 + 선행 조건'으로 본다.
+    //  선행 조건: 3 솜 ← 2 꺼내기 / 4 눈 ← 2 꺼내기 / 5 바느질 ← 3 솜. 1 살피기·2 꺼내기는 조건 없음.
+    //  → 눈 맞추기(4)는 꺼낸 뒤 솜(3)·바느질(5)과 순서 없이 할 수 있다. 솜 없이 꿰맬 수 없고(5←3), 단추를 꺼내기 전에는 끼울 수 없다(4←2)는 물리적 제약만 남긴다.
+    //  꺼내기(2)가 먼저 끝나면 살피기(1)도 함께 완료한다 (11장, 21-4, 결정 1 재검토 11/6).
+    //  CurrentStep은 외부(힌트·흐름)용 '지금 가장 먼저 해야 할 단계': 손에 든 부품이 속한 단계가 있으면 그것, 없으면 가능한 단계 중 가장 앞
     //
     // 수선 부위 반응 (교수님 피드백 3, 11/24 '수선 행동과 결과의 연결'): 화면 글자 안내 없이(11장) 행동과 부위를 잇는다
     //  - 그 단계에 맞는 도구·부품을 쥐고 수선 부위에 가까이 가면 부위가 희미하게 빛난다 (3단계 솜 → 찢어진 배, 4단계 단추 → 빈 눈 자리)
@@ -69,8 +73,43 @@ namespace Dokkaebi
         Transform flashAt;
         static readonly int SpotColorId = Shader.PropertyToID("_BaseColor");
 
-        public int CurrentStep { get; private set; } // 0 = 시작 전, 1~5, 6 = 수선 완료
-        public bool IsRepaired => CurrentStep > 5;
+        // 선행 조건 (인덱스 = 단계). 0 = 조건 없음
+        static readonly int[] Prereq = { 0, 0, 0, 2, 2, 3 };
+        readonly HashSet<int> done = new HashSet<int>();
+        bool started;
+
+        public bool IsDone(int step) => done.Contains(step);
+        public bool IsAvailable(int step) => started && step >= 1 && step <= 5 && !done.Contains(step) && (Prereq[step] == 0 || done.Contains(Prereq[step]));
+        // 지금 할 수 있는 단계들 (비트 마스크 1<<단계). Grabbable 잡기 제한에 쓴다
+        public int AvailableMask { get { int m = 0; for (int i = 1; i <= 5; i++) if (IsAvailable(i)) m |= 1 << i; return m; } }
+
+        // 0 = 시작 전, 1~5 = 지금 가장 먼저 해야 할 단계, 6 = 수선 완료
+        public int CurrentStep
+        {
+            get
+            {
+                if (!started) return 0;
+                if (done.Count >= 5) return 6;
+                int held = HeldStep();
+                if (held > 0) return held;
+                for (int i = 1; i <= 5; i++) if (IsAvailable(i)) return i;
+                return 6;
+            }
+        }
+        public bool IsRepaired => started && done.Count >= 5;
+
+        // 손에 든 부품이 속한 가능한 단계 (솜 3, 꺼낸 단추 4, 바늘 5). 없으면 0
+        int HeldStep()
+        {
+            for (int step = 3; step <= 5; step++)
+            {
+                if (!IsAvailable(step)) continue;
+                string key = step == 3 && belly != null ? belly.acceptKey : step == 4 && eye != null ? eye.acceptKey : step == 5 && stitch != null && stitch.needle != null ? stitch.needle.key : null;
+                if (key == null) continue;
+                foreach (var g in Grabbable.All) if (g != null && g.IsHeld && g.key == key) return step;
+            }
+            return 0;
+        }
         public event Action<int> StepCompleted;
         public event Action Repaired;
 
@@ -140,18 +179,22 @@ namespace Dokkaebi
                 at = hintGlowAt;
                 alpha = Mathf.Sin(t * Mathf.PI) * hintGlowAlpha;
             }
-            else if (CurrentStep >= 1 && CurrentStep <= 5)
+            else if (started)
             {
-                // 맞는 도구·부품을 쥐고 다가가면 그 부위가 희미하게 빛난다
-                string key = ToolKeyFor(CurrentStep);
-                var spot = SpotFor(CurrentStep);
-                if (key != null && spot != null)
+                // 맞는 도구·부품을 쥐고 다가가면 그 부위가 희미하게 빛난다 (지금 할 수 있는 단계 모두, 12/9 순서 해제)
+                float best = float.MaxValue;
+                for (int step = 1; step <= 5; step++)
                 {
+                    if (!IsAvailable(step)) continue;
+                    string key = ToolKeyFor(step);
+                    var spot = SpotFor(step);
+                    if (key == null || spot == null) continue;
                     float d = float.MaxValue;
                     foreach (var g in Grabbable.All)
                         if (g != null && g.IsHeld && g.key == key) d = Mathf.Min(d, Vector3.Distance(g.transform.position, spot.position));
-                    if (d < spotRange)
+                    if (d < spotRange && d < best)
                     {
+                        best = d;
                         at = spot;
                         alpha = spotMaxAlpha * Mathf.InverseLerp(spotRange, spotRange * 0.25f, d);
                     }
@@ -177,25 +220,26 @@ namespace Dokkaebi
 
         public void Begin()
         {
-            CurrentStep = 1;
-            Debug.Log($"[수선] {itemId}: 수선 시작 (1단계 살피기)");
+            done.Clear();
+            started = true;
+            Debug.Log($"[수선] {itemId}: 수선 시작 (1단계 살피기, 순서 해제: 선행 조건만 지킴)");
             ApplyStep();
         }
 
         void ApplyStep()
         {
-            int s = CurrentStep;
-            Grabbable.SetRepairStep(s); // 솜(3단계)·바늘(5단계)은 그 단계에서만 잡힌다 (12/5)
-            if (shake != null) shake.active = s >= 1 && s <= 5; // 흔들기 자체는 계속 가능 (Q-045, Q-179 '흔들기는 소리만')
-            if (buttonPull != null) buttonPull.active = s == 1 || s == 2;
-            if (notePull != null) notePull.active = s == 1 || s == 2;
-            if (belly != null) belly.active = s == 3;
-            if (eye != null) eye.active = s == 4;
-            if (stitch != null) stitch.active = s == 5;
+            Grabbable.SetRepairMask(AvailableMask); // 솜(3단계)·바늘(5단계)은 그 단계를 할 수 있을 때만 잡힌다 (12/5, 12/9 순서 해제)
+            if (shake != null) shake.active = started && done.Count < 5; // 흔들기 자체는 계속 가능 (Q-045, Q-179 '흔들기는 소리만')
+            bool pulling = IsAvailable(1) || IsAvailable(2);
+            if (buttonPull != null) buttonPull.active = pulling;
+            if (notePull != null) notePull.active = pulling;
+            if (belly != null) belly.active = IsAvailable(3);
+            if (eye != null) eye.active = IsAvailable(4);
+            if (stitch != null) stitch.active = IsAvailable(5);
 
-            // 꺼내기 단계가 아닐 때는 배 안의 부품을 잡을 수 없다 (현재 단계만 판정)
-            SetPartGrab(buttonPull, s == 1 || s == 2 || (buttonPull != null && buttonPull.Extracted));
-            SetPartGrab(notePull, s == 1 || s == 2 || (notePull != null && notePull.Extracted));
+            // 꺼내기 단계가 아닐 때는 배 안의 부품을 잡을 수 없다 (꺼낸 부품은 눈 맞추기 등에 쓰므로 계속 잡힌다)
+            SetPartGrab(buttonPull, pulling || (buttonPull != null && buttonPull.Extracted));
+            SetPartGrab(notePull, pulling || (notePull != null && notePull.Extracted));
         }
 
         void SetPartGrab(PullOutJudge p, bool allowed)
@@ -206,7 +250,7 @@ namespace Dokkaebi
         }
 
         // 상태 게이트(GameFlow)가 잡기를 다시 켰을 때 단계 조건을 다시 적용한다
-        public void ReapplyGrabRules() { if (CurrentStep >= 1) ApplyStep(); }
+        public void ReapplyGrabRules() { if (started) ApplyStep(); }
 
         void OnShaken(int count)
         {
@@ -219,7 +263,7 @@ namespace Dokkaebi
                 PlayRattle(shake != null ? shake.LastAcceleration : 0f); // 소리는 진동과 함께 (소리만으로 정보를 주지 않는다, 18장)
             }
             Debug.Log($"[살피기] {itemId}: 흔들기 {count}회{(rattle ? " (배 쪽에서 달그락)" : "")}");
-            if (CurrentStep == 1 && count >= shakesRequired) Complete(1);
+            if (!IsDone(1) && count >= shakesRequired) Complete(1);
         }
 
         // 달그락 소리: 흔들림이 셀수록 크고 조금 높게. rattleMinInterval보다 촘촘하면 건너뛴다
@@ -257,8 +301,8 @@ namespace Dokkaebi
         {
             bool both = buttonPull.Extracted && notePull.Extracted;
             if (!both) return;
-            if (CurrentStep == 1) StartCoroutine(CompleteOneAndTwo());
-            else if (CurrentStep == 2) Complete(2);
+            if (!IsDone(1)) StartCoroutine(CompleteOneAndTwo());
+            else if (!IsDone(2)) Complete(2);
         }
 
         IEnumerator CompleteOneAndTwo()
@@ -272,21 +316,21 @@ namespace Dokkaebi
         void OnInserted(int count)
         {
             if (view != null) view.SetStuffing(count / (float)belly.required);
-            if (CurrentStep == 3 && count >= belly.required) Complete(3);
+            if (IsAvailable(3) && count >= belly.required) Complete(3);
         }
 
         void OnEyeFitted(FitSocket s, Grabbable g)
         {
-            if (CurrentStep == 4) Complete(4);
+            if (IsAvailable(4)) Complete(4);
         }
 
         void OnHolePassed(int n) { if (view != null) view.SetThreads(n); }
 
-        void OnStitchDone() { if (CurrentStep == 5) Complete(5); }
+        void OnStitchDone() { if (IsAvailable(5)) Complete(5); }
 
         public void Complete(int step)
         {
-            if (step != CurrentStep) return;
+            if (!IsAvailable(step)) return;
             // 솜 채움 완료 후 쪽지 숨기기: 배 속(솜 넣는 자리)에 남아 있을 때만 솜에 덮인 것으로 보고 숨긴다.
             // 12/2 실행 확인: 꺼내서 작업대에 둔 쪽지(편지)까지 솜과 함께 사라짐 → 배 밖에 있으면 그대로 둔다
             if (step == 3 && notePull != null && notePull.gameObject.activeSelf && belly != null && belly.Contains(notePull.transform.position))
@@ -299,9 +343,9 @@ namespace Dokkaebi
             FlashDone(step);
             GameEvents.RaiseStepCompleted(itemId, step);
             StepCompleted?.Invoke(step);
-            CurrentStep = step + 1;
+            done.Add(step);
             ApplyStep();
-            if (CurrentStep > 5)
+            if (done.Count >= 5)
             {
                 Debug.Log($"[수선] {itemId}: 수선 완료 → {RepairRecord.Summary(itemId)}");
                 Repaired?.Invoke();
@@ -327,7 +371,7 @@ namespace Dokkaebi
         // 솜 상자는 한 번에 한 덩어리만 내놓으므로, 새 덩어리가 생기기를 기다리며 채운다
         IEnumerator DebugInsertAll()
         {
-            for (int guard = 0; guard < 120 && CurrentStep == 3 && belly.Count < belly.required; guard++)
+            for (int guard = 0; guard < 120 && IsAvailable(3) && belly.Count < belly.required; guard++)
             {
                 DebugInsertCotton();
                 yield return null;

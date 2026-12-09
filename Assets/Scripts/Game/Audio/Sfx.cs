@@ -18,6 +18,14 @@ namespace Dokkaebi
         readonly List<AudioSource> pool = new List<AudioSource>();
         int next;
 
+        // 12/9: 한 번만 들려야 하는 소리는 같은 소리가 아직 나는 중이면 다시 재생하지 않는다 (띵동이 힌트·흐름에서 겹쳐 두 번 울리는 것 방지).
+        // 짧게 반복되는 소리(Fit·Insert·Rattle·Extract 등)는 겹쳐도 되지만 같은 프레임의 중복은 건너뛴다
+        static bool IsSingle(SfxKey k) => k == SfxKey.DoorBell || k == SfxKey.Appear || k == SfxKey.Transform || k == SfxKey.LampOn
+            || k == SfxKey.Pen || k == SfxKey.StepDone || k == SfxKey.RepairDone;
+        readonly Dictionary<SfxKey, AudioSource> lastSource = new Dictionary<SfxKey, AudioSource>();
+        readonly Dictionary<SfxKey, float> lastTime = new Dictionary<SfxKey, float>();
+        const float SameFrameGap = 0.04f;
+
         void Awake()
         {
             Instance = this;
@@ -68,8 +76,16 @@ namespace Dokkaebi
         {
             var e = bank != null ? bank.Find(key) : null;
             if (e == null || e.clip == null) { Debug.Log($"[효과음] {key} (소리 파일 없음)"); return; }
+            if (lastTime.TryGetValue(key, out float lt) && Time.time - lt < SameFrameGap) return;
+            if (IsSingle(key) && lastSource.TryGetValue(key, out var prev) && prev != null && prev.isPlaying && prev.clip == e.clip)
+            {
+                Debug.Log($"[효과음] {key}: 같은 소리가 아직 나는 중이라 건너뜀");
+                return;
+            }
             var src = pool[next];
             next = (next + 1) % pool.Count;
+            lastSource[key] = src;
+            lastTime[key] = Time.time;
             src.transform.position = position;
             src.clip = e.clip;
             src.volume = e.volume * volumeScale;
