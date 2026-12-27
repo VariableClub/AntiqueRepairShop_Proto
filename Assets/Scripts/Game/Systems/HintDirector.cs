@@ -33,6 +33,11 @@ namespace Dokkaebi
     //  - 1단계 스포트라이트: 도구 상자(1·2단계) / 문(3단계). 2단계: 도입부에는 힌트 대사가 없으므로 2단계 신호만
     //    (뚜껑 들썩 / 홈·도구 빛 / 띵동 다시, IntroController.HintCue). 3단계 빛 점: 뚜껑 손잡이 / 빈 홈 / 문 손잡이
     //  - 부품 결합(도구가 홈에 고정, itemId "intro")과 막힘 단계가 바뀔 때 처음부터 센다
+    // 기획서 12/21 2.4.2 반영:
+    //  - 기획서의 1~4단계 = 이 스크립트의 Level 0~3 (자유 관찰 / 스포트라이트 / 간접 대사 / 파티클 위치 힌트)
+    //  - 마지막 단계는 빛 점 대신 파티클이 정답 위치에서 피어오른다 (positionParticles. 비우면 예전 빛 점)
+    //  - 같은 단계에서 틀린 조작이 3번 반복되면 시간과 관계없이 마지막 단계 (wrongForPosition). 도입부는 홈 반짝임이 따로 있어 세지 않는다
+    //  - 안내할 곳은 BearRepair.GuideStep 하나. 손에 든 부품으로 바뀌지 않으므로 물건을 집기만 해서는 시간이 초기화되지 않는다
     public class HintDirector : MonoBehaviour
     {
         public BearRepair repair;
@@ -46,6 +51,11 @@ namespace Dokkaebi
         public Transform[] stepTargets = new Transform[0];
         [Tooltip("3단계 빛 점 (작은 구). 처리 자리 빛 윤곽과 모양으로 구분")]
         public GameObject lightDot;
+
+        [Tooltip("마지막 단계: 정답 위치에서 피어오르는 파티클 (기획서 12/21). 비우면 lightDot을 쓴다")]
+        public ParticleSystem positionParticles;
+        [Tooltip("같은 단계에서 틀린 조작이 이만큼 반복되면 시간과 관계없이 마지막 단계를 보여 준다")]
+        public int wrongForPosition = 3;
 
         [Header("시간 (초, 기능명세서 HNT-01 시작값)")]
         public float[] normalTimes = { 10f, 20f, 30f };
@@ -125,6 +135,7 @@ namespace Dokkaebi
         bool running;
         bool introMode; // 지금 힌트 대상이 도입부인지 (Intro 상태)
         int timedStep;
+        int wrongStep, wrongCount; // 같은 단계에서 반복된 틀린 조작
         float nextNudge, nextLine, nextAutoRattle, lastTouchCue = -999f;
         Grabbable watchedBear;
         LightingDirector lighting;
@@ -138,7 +149,7 @@ namespace Dokkaebi
 
         string ItemId => introMode ? "intro" : repair != null ? repair.itemId : "bear";
         // 지금 막힘 단계 (도입부 1~3, 곰 인형 1~5, 0 = 없음)
-        int CurrentStep => introMode ? (intro != null ? intro.HintStep : 0) : (repair != null ? repair.CurrentStep : 0);
+        int CurrentStep => introMode ? (intro != null ? intro.HintStep : 0) : (repair != null ? repair.GuideStep : 0);
         int MaxStep => introMode ? 3 : 5;
         bool HasSubject => introMode ? intro != null : repair != null;
 
@@ -293,7 +304,25 @@ namespace Dokkaebi
 
         // ---- 만질 때 이미 나온 힌트를 다시 (11/25) ----
         void OnBearGrabbed(Grabbable g) { if (!introMode) TouchCue("곰 인형 잡음"); }
-        void OnWrong(string item, int step) { if (item == ItemId) TouchCue("틀린 조작"); }
+        void OnWrong(string item, int step)
+        {
+            if (item != ItemId) return;
+            if (running && !introMode)
+            {
+                if (step != wrongStep) { wrongStep = step; wrongCount = 0; }
+                wrongCount++;
+                if (wrongCount >= wrongForPosition && Level < 3 && step == CurrentStep)
+                {
+                    Raise(step, 3, $"틀린 조작 {wrongCount}회");
+                    // 건너뛴 단계의 힌트가 한꺼번에 나오지 않게 다음 반복부터
+                    nextNudge = Elapsed + level1Repeat;
+                    nextLine = Elapsed + lineRepeat;
+                    nextAutoRattle = Elapsed + autoRattleInterval.y;
+                    return;
+                }
+            }
+            TouchCue("틀린 조작");
+        }
 
         void TouchCue(string why)
         {
@@ -370,7 +399,9 @@ namespace Dokkaebi
         void ClearHints(string why = "힌트 끝")
         {
             SetLevel(0, why);
+            wrongCount = 0;
             if (lightDot != null) lightDot.SetActive(false);
+            if (positionParticles != null) positionParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             ReleaseSpot();
             if (intro != null) intro.ClearHintCue();
         }
@@ -430,10 +461,10 @@ namespace Dokkaebi
             return s != null && s.discovery;
         }
 
-        void Raise(int step, int level)
+        void Raise(int step, int level, string why = "무진행 시간 도달")
         {
-            SetLevel(level, "무진행 시간 도달");
-            Debug.Log($"[힌트] {ItemId}: {step}단계 {Elapsed:0.#}초 무진행 → 힌트 {level}단계{(IsDiscovery(step) ? " (발견 단계)" : "")}");
+            SetLevel(level, why);
+            Debug.Log($"[힌트] {ItemId}: {step}단계 {Elapsed:0.#}초, {why} → 힌트 {level}단계{(IsDiscovery(step) ? " (발견 단계)" : "")}");
             GameEvents.RaiseHint(ItemId, step, level);
             RepairRecord.MarkHint(ItemId, step, level);
 
@@ -545,9 +576,15 @@ namespace Dokkaebi
             return true;
         }
 
-        // HNT-04: 정답 위치 빛 점
+        // HNT-04: 정답 위치 파티클 (없으면 빛 점)
         void ShowDot(Transform target)
         {
+            if (positionParticles != null && target != null)
+            {
+                positionParticles.transform.position = target.position;
+                positionParticles.Play(true);
+                return;
+            }
             if (lightDot == null || target == null) return;
             lightDot.transform.position = DotPosition(target);
             lightDot.SetActive(true);
@@ -578,6 +615,11 @@ namespace Dokkaebi
 
         void LateUpdate()
         {
+            if (positionParticles != null && positionParticles.isEmitting && HasSubject)
+            {
+                var at = TargetFor(CurrentStep); // 물건을 들고 돌려도 정답 위치를 따라간다
+                if (at != null) positionParticles.transform.position = at.position;
+            }
             if (lightDot == null || !lightDot.activeSelf || !HasSubject) return;
             var target = TargetFor(CurrentStep);
             if (target != null) lightDot.transform.position = DotPosition(target);

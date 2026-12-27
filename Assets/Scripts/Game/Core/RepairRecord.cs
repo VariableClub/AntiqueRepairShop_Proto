@@ -6,7 +6,8 @@ namespace Dokkaebi
 {
     // 물건별 수선 기록 (REP-04 손상 기록, REP-02 오조작 횟수, HNT 힌트 도달 단계).
     // 기획서 11장: 한 물건에서 억지가 여러 번 일어나도 손상은 한 번으로 기록하고,
-    // 손상된 단계는 단계마다 남긴다(21-4). 저장(23장)은 12월 SAV 작업에서 이 값을 쓴다.
+    // 손상된 단계는 단계마다 남긴다(21-4). 저장(SaveSystem)이 Export·Import로 이 값을 파일에 쓰고 되살린다.
+    // 일지용 행동 기록 (SAV-07, 기획서 12/21 3.4): 수선 순서·걸린 시간·귀에 댄 횟수·확인한 단서·처리 결과
     public static class RepairRecord
     {
         class Entry
@@ -16,6 +17,11 @@ namespace Dokkaebi
             public readonly List<string> reasons = new List<string>();
             public int wrongCount;
             public readonly Dictionary<int, int> hintLevels = new Dictionary<int, int>(); // 단계 → 도달한 힌트 단계 (SAV-07 '힌트 도달 단계')
+            public readonly List<int> order = new List<int>();
+            public float seconds;
+            public int earCount;
+            public readonly List<string> clues = new List<string>();
+            public string processed = "";
         }
 
         static readonly Dictionary<string, Entry> entries = new Dictionary<string, Entry>();
@@ -82,7 +88,66 @@ namespace Dokkaebi
                 foreach (var kv in e.hintLevels) hints.Add($"{kv.Key}단계 {kv.Value}");
                 sb.Append($", 힌트 [{string.Join(", ", hints)}]");
             }
+            if (e.order.Count > 0) sb.Append($", 순서 [{string.Join("→", e.order)}], {e.seconds:0}초, 귀에 댐 {e.earCount}회, 단서 [{string.Join(", ", e.clues)}]");
             return sb.ToString();
+        }
+
+        // ---- 일지용 행동 기록 (SAV-07) ----
+
+        public static void AddOrder(string item, int step) { var e = Get(item); if (!e.order.Contains(step)) e.order.Add(step); }
+        public static IReadOnlyList<int> Order(string item) { return entries.TryGetValue(item, out var e) ? e.order : (IReadOnlyList<int>)System.Array.Empty<int>(); }
+        public static void AddTime(string item, float dt) { Get(item).seconds += dt; }
+        public static void SetProcessed(string item, string kind) { Get(item).processed = kind; }
+        public static string Processed(string item) { return entries.TryGetValue(item, out var e) ? e.processed : ""; }
+
+        public static void AddEar(string item)
+        {
+            var e = Get(item);
+            e.earCount++;
+            Debug.Log($"[기록] {item}: 귀에 댐 {e.earCount}회");
+        }
+
+        public static void AddClue(string item, string clue)
+        {
+            var e = Get(item);
+            if (e.clues.Contains(clue)) return;
+            e.clues.Add(clue);
+            Debug.Log($"[기록] {item}: 단서 확인 ({clue})");
+        }
+
+        // ---- 저장 (SAV-01·03) ----
+
+        public static List<SaveItem> Export()
+        {
+            var list = new List<SaveItem>();
+            foreach (var kv in entries)
+            {
+                var e = kv.Value;
+                var s = new SaveItem
+                {
+                    id = kv.Key, wrongCount = e.wrongCount, seconds = e.seconds, earCount = e.earCount, processed = e.processed,
+                    order = new List<int>(e.order), damagedSteps = new List<int>(e.damagedSteps),
+                    reasons = new List<string>(e.reasons), clues = new List<string>(e.clues),
+                };
+                foreach (var h in e.hintLevels) { s.hintSteps.Add(h.Key); s.hintLevels.Add(h.Value); }
+                list.Add(s);
+            }
+            return list;
+        }
+
+        public static void Import(List<SaveItem> items)
+        {
+            entries.Clear();
+            if (items == null) return;
+            foreach (var s in items)
+            {
+                if (s == null || string.IsNullOrEmpty(s.id)) continue;
+                var e = Get(s.id);
+                e.wrongCount = s.wrongCount; e.seconds = s.seconds; e.earCount = s.earCount; e.processed = s.processed ?? "";
+                e.order.AddRange(s.order); e.damagedSteps.AddRange(s.damagedSteps); e.reasons.AddRange(s.reasons); e.clues.AddRange(s.clues);
+                e.damaged = e.damagedSteps.Count > 0;
+                for (int i = 0; i < s.hintSteps.Count && i < s.hintLevels.Count; i++) e.hintLevels[s.hintSteps[i]] = s.hintLevels[i];
+            }
         }
 
         public static void Clear() { entries.Clear(); }

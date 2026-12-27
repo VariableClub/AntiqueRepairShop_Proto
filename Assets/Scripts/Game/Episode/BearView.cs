@@ -60,6 +60,19 @@ namespace Dokkaebi
         [Tooltip("손상 B(4단계): 금 굵기 배율")]
         public float crackWidthScale = 2.5f;
 
+        [Header("바느질할수록 좁아지는 틈 (기획서 12/21 3.3, 교수님 피드백 12/15)")]
+        [Tooltip("땀 수에 따라 틈이 닫히는 비율 (0 = 그대로, 1 = 맞닿음). 마지막 땀에서는 수선 후 모델로 바뀐다")]
+        public float[] tearClose = { 0.4f, 0.75f, 1f };
+        [Tooltip("한 땀에 천이 당겨지는 시간 (초)")]
+        public float tearCloseTime = 0.45f;
+        // 아래 자리와 크기는 SM_Bear_Torn에서 잰 값 (12/27, 곰 인형 기준점 기준 m)
+        [Tooltip("틈 가운데")] public Vector3 tearCenter = new Vector3(0.005f, 0.0955f, 0.058f);
+        [Tooltip("틈 폭의 절반 (이 안쪽은 끝까지 당겨진다)")] public float tearHalfWidth = 0.018f;
+        [Tooltip("여기까지의 천이 함께 늘어난다")] public float tearReach = 0.034f;
+        [Tooltip("틈 길이의 절반")] public float tearHalfLength = 0.034f;
+        [Tooltip("다 닫혔을 때 솜이 배 안쪽으로 들어가는 깊이 (m). 닫힌 천 밖으로 솜이 나오지 않게")] public float cottonSink = 0.03f;
+        [Tooltip("다 닫혔을 때 실이 천 위로 올라오는 높이 (m). 모인 천에 실이 묻히지 않게")] public float threadLift = 0.007f;
+
         GameObject cottonLump;
         bool crackEnlarged;
         float pulse;
@@ -82,6 +95,7 @@ namespace Dokkaebi
 
         void Update()
         {
+            UpdateTear();
             if (bellyPatch == null || pulse <= 0f) return;
             pulse = Mathf.Max(0f, pulse - Time.deltaTime * 4f);
             bellyPatch.localScale = patchBaseScale * (1f + pulseAmount * Mathf.Sin(pulse * Mathf.PI));
@@ -172,8 +186,81 @@ namespace Dokkaebi
         {
             if (threads == null) return;
             for (int i = 0; i < threads.Length; i++) if (threads[i] != null) threads[i].SetActive(i < n);
+            if (n > 0 && tearClose != null && tearClose.Length > 0) tearTarget = tearClose[Mathf.Min(n, tearClose.Length) - 1];
             if (n > 0) SetState($"S4 (꿰맴 {n}/{threads.Length})");
         }
+
+        // ---- 틈 좁히기: 수선 전 모델의 틈 둘레 천을 가운데로 모은다. 모델 파일은 바꾸지 않고 실행 중 복사본만 움직인다 ----
+        float tearNow, tearTarget;
+        Mesh tearMesh;
+        Vector3[] tearRest, tearMoved; // 메시 기준 꼭짓점 (원래 / 옮긴)
+        int[] tearIndex;               // 움직일 꼭짓점 번호
+        Vector3[] tearShift;           // 완전히 닫혔을 때의 이동 (메시 기준)
+        Vector3 fillRest;              // 솜·실의 원래 자리 (인형 기준, 앞 = +z)
+        Vector3[] threadRest = new Vector3[0];
+        bool tearTried;
+
+        void UpdateTear()
+        {
+            if (Mathf.Approximately(tearNow, tearTarget)) return;
+            tearNow = Mathf.MoveTowards(tearNow, tearTarget, Time.deltaTime * 0.4f / Mathf.Max(0.05f, tearCloseTime));
+            if (!tearTried) PrepareTear();
+            if (tearMesh == null) return;
+            for (int i = 0; i < tearIndex.Length; i++) tearMoved[tearIndex[i]] = tearRest[tearIndex[i]] + tearShift[i] * tearNow;
+            tearMesh.vertices = tearMoved;
+            if (bellyFill != null) bellyFill.localPosition = fillRest + Vector3.back * cottonSink * tearNow;
+            for (int i = 0; i < threadRest.Length; i++)
+                if (threads[i] != null) threads[i].transform.localPosition = threadRest[i] + Vector3.forward * threadLift * tearNow;
+        }
+
+        void PrepareTear()
+        {
+            tearTried = true;
+            var mf = bellyPatch != null ? bellyPatch.GetComponent<MeshFilter>() : null;
+            if (mf == null || mf.sharedMesh == null || modelBefore == null || !mf.transform.IsChildOf(modelBefore.transform)) return;
+            if (!mf.sharedMesh.isReadable)
+            {
+                Debug.LogWarning($"[상태] {mf.sharedMesh.name}: Read/Write가 꺼져 있어 바느질할 때 틈이 좁아지지 않음 (모델 임포트 설정)");
+                return;
+            }
+            tearRest = mf.sharedMesh.vertices;
+            var toBear = transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+            var toMesh = toBear.inverse;
+            var index = new System.Collections.Generic.List<int>();
+            var shift = new System.Collections.Generic.List<Vector3>();
+            for (int i = 0; i < tearRest.Length; i++)
+            {
+                Vector3 p = toBear.MultiplyPoint3x4(tearRest[i]);
+                // 배 표면만: 등 쪽 천과 앞으로 나온 다리는 건드리지 않는다
+                if (p.z < tearCenter.z - 0.038f || p.z > tearCenter.z + 0.017f) continue;
+                float dx = p.x - tearCenter.x, dy = Mathf.Abs(p.y - tearCenter.y);
+                float w = (1f - Smooth(tearHalfWidth, tearReach, Mathf.Abs(dx))) * (1f - Smooth(tearHalfLength, tearHalfLength + 0.012f, dy));
+                if (w <= 0.001f) continue;
+                index.Add(i);
+                shift.Add(toMesh.MultiplyVector(new Vector3(-dx * w, 0f, 0f)));
+            }
+            if (index.Count == 0) { Debug.LogWarning("[상태] 틈 둘레 꼭짓점을 찾지 못함 (tearCenter 확인)"); return; }
+            tearIndex = index.ToArray();
+            tearShift = shift.ToArray();
+            tearMoved = (Vector3[])tearRest.Clone();
+            tearMesh = mf.mesh; // 이 인형만의 복사본
+            tearMesh.MarkDynamic();
+            if (bellyFill != null) fillRest = bellyFill.localPosition;
+            if (threads != null)
+            {
+                threadRest = new Vector3[threads.Length];
+                for (int i = 0; i < threads.Length; i++) if (threads[i] != null) threadRest[i] = threads[i].transform.localPosition;
+            }
+            Debug.Log($"[상태] 틈 좁히기 준비: 꼭짓점 {tearIndex.Length}개");
+        }
+
+        static float Smooth(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+
+        void OnDestroy() { if (tearMesh != null) Destroy(tearMesh); }
 
         public void OnStepCompleted(int step)
         {

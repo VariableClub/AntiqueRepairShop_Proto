@@ -9,7 +9,7 @@ namespace Dokkaebi
     //  - 검은 화면 2초 동안 머리(헤드셋) 높이를 재서 H = 머리 높이 − 0.45m, 0.60~1.00m로 자른다
     //  - 작업대 위의 모든 것(heightRoot 아래)을 (H − 0.90)만큼 올리거나 내리고, 바닥에서 올라오는 다리·받침은 늘이거나 줄인다(FloorToHeight)
     //  - 헤드셋이 없으면(에디터 확인) 0.90m 그대로 둔다
-    //  - MVP는 앱을 켤 때 한 번. 관람객마다 다시 재는 것은 타이틀 화면(SYS-02, 12월)에서
+    //  - 타이틀에서 이어하기·새로 시작을 고른 직후 잰다 (기획서 12/21 3.5). 관람객이 바뀌면 타이틀로 돌아오므로 그때마다 다시 잰다
     public class TableHeightCalibrator : MonoBehaviour
     {
         [Tooltip("씬을 만들 때 쓴 기준 높이 (회색 박스 0.90m)")]
@@ -50,6 +50,16 @@ namespace Dokkaebi
             Apply(h);
         }
 
+        // 진행자 보정 (OPS-01): 지금 높이에서 위아래로. 범위는 측정과 같다
+        public bool Nudge(float delta)
+        {
+            float h = Mathf.Clamp(Height + delta, minHeight, maxHeight);
+            if (Mathf.Abs(h - Height) < 0.0005f) { Debug.Log($"[높이] 진행자 보정: 범위 끝 ({Height:0.00}m)"); return false; }
+            Debug.Log($"[높이] 진행자 보정 {Height:0.00}m → {h:0.00}m");
+            Apply(h);
+            return true;
+        }
+
         public void Apply(float h)
         {
             float delta = h - Height;
@@ -61,7 +71,7 @@ namespace Dokkaebi
                 Grabbable.ForEach(g => { if (g.transform.IsChildOf(heightRoot)) { g.SetFrozen(true); moved.Add(g); } });
                 heightRoot.position += Vector3.up * delta;
                 Physics.SyncTransforms();
-                foreach (var g in moved) { if (!g.Locked) g.SetHome(); }
+                foreach (var g in moved) g.ShiftHome(Vector3.up * delta); // 플레이 중에 바꿔도(OPS-01) 돌아갈 자리가 어긋나지 않게
                 // 아직 꺼져 있는 물건(곰 인형 세트 등)은 켜질 때 Awake에서 제자리를 잡는다
             }
             foreach (var f in FindObjectsByType<FloorToHeight>(FindObjectsInactive.Include)) f.Fit(h);

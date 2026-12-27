@@ -80,12 +80,12 @@ namespace Dokkaebi
         float lastMemoryTime = -10f;
         string lastMemoryItem;
 
-        // 12/9 교수님 피드백: 부품을 넣을 때 '탕'. 곰 인형의 솜·눈 단추는 탕, 바느질 한 땀과 도구 정리는 맑은 소리 그대로
+        // 기획서 12/21 2.5: 재질에 맞는 소리로 나눈다 (솜 = 천 스치는 소리, 눈 단추 = 딸깍, 바느질 = 실 당기는 소리). 이전 12/9 '탕' 하나를 대신한다
         void OnFitted(string item, string key)
         {
             bool stitch = key != null && (key.StartsWith("stitch") || key.StartsWith("hole"));
             if (item == "intro") { Sfx.Play(SfxKey.ToolPlace, Where(item)); return; } // 12/9 저녁: 도구 상자에 넣는 소리는 '툭'
-            Sfx.Play(!stitch ? SfxKey.Insert : SfxKey.Fit, Where(item));
+            Sfx.Play(stitch ? SfxKey.StitchPull : key == "cotton" ? SfxKey.InsertCotton : key == "button" ? SfxKey.InsertButton : SfxKey.Fit, Where(item));
         }
 
         void OnWrong(string item, int step)
@@ -98,6 +98,7 @@ namespace Dokkaebi
         void OnStep(string item, int step)
         {
             if (item == "intro") return;
+            if (item == "bear" && step == 5) return; // 바느질만 마쳤을 때는 별도 완료음이 없다 (기획서 12/21 2.5 '전체 수선 완료')
             StartCoroutine(PlayLater(SfxKey.StepDone, Where(item), 0.6f, stepDoneDelay, item)); // 같은 순간의 탕·꺼냄 소리와 겹치지 않게
         }
 

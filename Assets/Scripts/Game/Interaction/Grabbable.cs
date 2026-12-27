@@ -68,6 +68,10 @@ namespace Dokkaebi
         public int onlyInRepairStep;
         [Tooltip("다른 물건(부모)에 꽂혀 따라다니다가 처음 잡으면 떨어져 나온다. 12/9 저녁: 바늘꽂이째 도구 상자에 넣는 바늘")]
         public bool stuckInHolder;
+        [Header("골동품 본체의 무게감 (교수님 피드백 12/15)")]
+        [Tooltip("손을 따라가는 빠르기. 1 = 손에 딱 붙음, 작을수록 묵직하게 늦게 따라온다. 본체(Item)에만 쓴다. Quest에서 조정")]
+        [Range(0.05f, 1f)] public float itemFollowPosition = 0.3f;
+        [Range(0.05f, 1f)] public float itemFollowRotation = 0.2f;
         [Tooltip("떨어지면 2초 뒤 시작 위치로 돌아오기")]
         public bool returnWhenLost = true;
 
@@ -97,6 +101,12 @@ namespace Dokkaebi
             Body = GetComponent<Rigidbody>();
             Grab.movementType = XRBaseInteractable.MovementType.VelocityTracking;
             Grab.useDynamicAttach = true;
+            // 인형이 손에 단단히 붙지 않고 조금 늦게, 무게감 있게 따라온다. 흔들기 판정은 손의 가속도를 재므로 영향이 없다 (ShakeDetector)
+            if (category == GrabCategory.Item)
+            {
+                Grab.velocityScale = itemFollowPosition;
+                Grab.angularVelocityScale = itemFollowRotation;
+            }
             baseKinematic = Body != null && Body.isKinematic;
             if (stuckInHolder && Body != null)
             {
@@ -181,6 +191,7 @@ namespace Dokkaebi
 
         public void SetHome() { homePos = transform.position; homeRot = transform.rotation; }
         public void SetHome(Vector3 pos, Quaternion rot) { homePos = pos; homeRot = rot; }
+        public void ShiftHome(Vector3 delta) { homePos += delta; } // 작업대 높이가 바뀔 때 (SYS-01, OPS-01)
 
         public void ReturnHome()
         {

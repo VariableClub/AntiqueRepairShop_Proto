@@ -245,6 +245,27 @@ namespace Dokkaebi
             OnFinished?.Invoke();
         }
 
+        // 저장을 불러올 때 (SAV-03): 도입부를 이미 마친 모습으로. 뚜껑은 열리고 물품 3개는 제 홈에 들어가 있다
+        public void RestoreFinished(bool doorOpen)
+        {
+            Current = Stage.Done;
+            Finished = true;
+            glowHint = false;
+            SetGlows(false);
+            if (doorLook != null) doorLook.active = false;
+            if (lid != null) { lid.ResetLid(); lid.ForceOpen(); }
+            if (toolSlots != null)
+                foreach (var s in toolSlots)
+                {
+                    if (s == null) continue;
+                    s.active = false;
+                    if (s.IsFilled) continue;
+                    foreach (var g in Grabbable.All)
+                        if (g.key == s.acceptKey && !g.Locked) { s.Fit(g); break; }
+                }
+            if (doorHinge != null) doorHinge.localRotation = Quaternion.Euler(doorOpen ? doorOpenEuler : doorClosedEuler);
+        }
+
         // 밤 전환 암전 때 GameFlow가 부른다 (다음 밤 손님을 위해 문을 닫아 둔다)
         public void CloseDoor()
         {

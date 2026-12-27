@@ -40,6 +40,15 @@ namespace Dokkaebi
             if (calendarMarks != null) foreach (var m in calendarMarks) if (m != null) m.SetActive(false);
         }
 
+        // 저장을 불러와 다음 밤부터 시작할 때 (SAV-03): 지난 밤들의 공간 변화를 연출 없이 바로 적용한다
+        public void ApplyFinished(ProcessKind processed, int finishedNights)
+        {
+            if (processed == ProcessKind.Return && lighting != null) lighting.spaceLevel *= lighting.returnBrightening;
+            if (processed == ProcessKind.Return && returnRemnants != null) returnRemnants.SetActive(true);
+            if (calendarMarks != null)
+                for (int i = 0; i < finishedNights && i < calendarMarks.Length; i++) if (calendarMarks[i] != null) calendarMarks[i].SetActive(true);
+        }
+
         // nightIndex: 막 끝난 밤(1부터). duringBlack: 암전 동안 할 일(처리한 물건 정리 등)
         public IEnumerator Run(ProcessKind processed, int nightIndex, string nextLabel, Action duringBlack)
         {

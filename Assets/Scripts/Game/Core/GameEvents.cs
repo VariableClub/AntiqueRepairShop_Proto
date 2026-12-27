@@ -15,12 +15,13 @@ namespace Dokkaebi
         S5_Process,   // 처리
         S6_Transition,// 공간 변화·밤 전환
         Done,
-        Boot          // 앱 시작: 검은 화면, 작업대 높이 측정(SYS-01), 스탠드 점등(EP0-01)
+        Boot,         // 앱 시작: 검은 화면, 작업대 높이 측정(SYS-01), 스탠드 점등(EP0-01)
+        S5_Memo       // 처리 뒤 매트 위 수선 기록 메모를 작업대 오른쪽 위에 놓기를 기다림 (기획서 12/21 2.4.5). S5와 S6 사이. 값 순서를 바꾸지 않게 맨 뒤
     }
 
     // 시스템끼리 주고받는 이벤트 (기획서 21-2) = SYS-05 이벤트 버스.
     // 보내는 쪽은 Raise...만 부르고, 받는 쪽은 itemId로 자기 물건 이벤트만 골라 쓴다.
-    // 21-2 표의 이벤트를 모두 둔다. 힌트 단계 상승은 4주차(HNT), 엔딩 선택은 4월, 진행자 초기화는 5주차(SAV-06)에 보낸다.
+    // 21-2 표의 이벤트를 모두 둔다. 힌트 단계 상승은 4주차(HNT), 엔딩 선택은 4월, 진행자 초기화는 OperatorControls(SAV-06)가 보낸다.
     // 모든 이벤트는 EventLog가 [이벤트]로 기록한다 (알파 확인용).
     public static class GameEvents
     {
@@ -48,6 +49,9 @@ namespace Dokkaebi
             ProcessCompleted = null; WrongProcessPlace = null; EndingChosen = null; OperatorReset = null;
             NightStarted = null; TableHeightSet = null;
         }
+
+        // 타이틀로 돌아가려고 씬을 다시 불러오기 직전에 구독을 모두 비운다 (GameFlow.ReturnToTitle)
+        public static void ClearSubscribers() { ResetStatics(); }
 
         public static void RaiseStateChanged(NightState s) { StateChanged?.Invoke(s); }
         public static void RaisePartFitted(string item, string key) { PartFitted?.Invoke(item, key); }

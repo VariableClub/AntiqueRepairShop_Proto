@@ -41,6 +41,7 @@ namespace Dokkaebi
         {
             if (Unfolded) return;
             Unfolded = true;
+            RepairRecord.AddClue(pull != null ? pull.itemId : "bear", "쪽지"); // 일지용 단서 (기획서 12/21 3.4)
             StartCoroutine(Run());
         }
 

@@ -9,6 +9,9 @@ namespace Dokkaebi
     {
         public static Sfx Instance { get; private set; }
 
+        // 저장을 불러와 장면을 다시 세우는 동안에는 효과음을 내지 않는다 (SAV-03)
+        public static bool Muted;
+
         public SoundBank bank;
         public int voices = 12;
         [Tooltip("3D 소리가 거의 줄지 않는 거리 (m). 2×2m 공간이라 작게")]
@@ -29,6 +32,7 @@ namespace Dokkaebi
         void Awake()
         {
             Instance = this;
+            Muted = false;
             for (int i = 0; i < voices; i++) pool.Add(NewSource($"효과음 {i + 1}"));
         }
 
@@ -62,6 +66,7 @@ namespace Dokkaebi
         // pitchScale: 재생 음높이 배율 (12/2 달그락 속도별 피치). 기본 1이면 예전과 같다
         public static void Play(SfxKey key, Vector3 position, float volumeScale = 1f, float pitchScale = 1f)
         {
+            if (Muted) return;
             if (Instance == null) { Debug.Log($"[효과음] {key} (Sfx 없음)"); return; }
             Instance.PlayInternal(key, position, volumeScale, pitchScale);
         }

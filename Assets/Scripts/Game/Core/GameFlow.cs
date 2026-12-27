@@ -7,13 +7,14 @@ namespace Dokkaebi
 {
     // 골동품 진행 상태 머신 (SYS-03). 기획서 21-1(상태와 넘어가는 조건), 21-4(겹칠 때 규칙), 21-5(상태별로 켜고 끄는 것).
     // 3주차 알파 흐름: 앱 시작 → 도입부 → 첫째 밤(곰 인형) S1~S6 → 둘째 밤 S1 자리 (거울은 1월).
-    //  Boot  : 검은 화면에서 작업대 높이 측정(SYS-01) → 스탠드 점등(EP0-01)
+    //  Boot  : 검은 화면에서 타이틀(SYS-02, 이어하기/새로 시작) → 작업대 높이 측정(SYS-01) → 스탠드 점등(EP0-01)
     //  S1 의뢰: 출입문 종 → 도깨비 등장(NPC-01) → D01 + 고유음 → 물건으로 변신(NPC-02)
     //   7주차 P0(12/5): 첫째 밤 종(띵동)과 문 열림은 도입부 끝에서 한다 (도구 정리 → 띵동 → 문을 보면 열림). 여기서는 열린 문 앞에 도깨비가 나온다
     //  S2 수선: 단계마다 기억 소리 한 겹 (MEM-01·02, MemorySoundLayers가 단계 완료 이벤트를 듣는다)
     //  S3 기억: 수선 완료(숨 쉬듯 움직임 + 따뜻한 소리) → 소리 교차 페이드(MEM-03) → 감정 조명(MEM-04) → 기억 영상(MEM-05·06·07)
     //  S4 처리 요청: P01 → 도깨비로 돌아옴 → D02 → 다시 물건으로
-    //  S5 처리: 반환 선반 윤곽. 다른 처리 자리면 튕김 + 윤곽 깜박임(PRC-04)
+    //  S5 처리: 반환 상자에 빛. 가까이 가면 열리고 넣으면 닫힌다. 다른 처리 자리면 튕김 + 윤곽 깜박임(PRC-04)
+    //  S5_Memo : 상자가 닫히면 매트 위에 수선 기록 메모. 작업대 오른쪽 위에 놓으면 다음으로 (기획서 12/21 2.4.5)
     //  S6 공간 변화·밤 전환 (SYS-06·PRC-05)
     // 도깨비 등장·변신, 기억 영상, 밤 전환은 정해진 길이 + 5초 안에 끝나지 않으면 강제로 넘긴다 (21-4).
     // 교수님 피드백 (11/24) 반영:
@@ -34,7 +35,15 @@ namespace Dokkaebi
         [Tooltip("곰 인형과 배 속 부품을 묶은 부모. 도깨비가 변하기 전까지 꺼 둔다")]
         public GameObject bearSet;
         public PlaceZone returnShelf;
+        [Tooltip("반환 상자 (뚜껑·빛). 비우면 뚜껑을 기다리지 않는다")]
+        public ProcessBox returnBox;
         public WrongPlaceZone[] wrongPlaces;
+        [Header("수선 기록 메모 (기획서 12/21 2.4.5)")]
+        [Tooltip("처리가 끝나면 매트 위에 나타나는 메모. 비우면 예전처럼 장부에 적고 바로 밤 전환")]
+        public Grabbable recordMemo;
+        public TextMeshPro recordMemoText;
+        [Tooltip("작업대 오른쪽 위 메모 놓는 곳")]
+        public PlaceZone memoZone;
         public DialogueDisplay dialogue;
 
         [Header("연출")]
@@ -72,11 +81,26 @@ namespace Dokkaebi
         [Tooltip("헤드셋 없이 볼 때 시작 검은 화면을 짧게")]
         public bool quickBootInEditor = true;
 
+        SaveSystem save;
+        TitleMenu title;
+        public bool InTitle { get; private set; }  // 타이틀에서 고르는 중
+        public bool Leaving { get; private set; }  // 타이틀로 돌아가는 중
+
+        bool UseMemo => recordMemo != null && memoZone != null;
+        Grabbable processed; // 이 밤에 처리한 물건
+
         public NightState State { get; private set; } = NightState.Boot;
         public int Night { get; private set; }
 
         void Awake()
         {
+            // 저장·타이틀·진행자 조작은 실행 때 붙인다 (씬을 고치지 않아도 되게)
+            save = gameObject.AddComponent<SaveSystem>();
+            save.flow = this;
+            title = gameObject.AddComponent<TitleMenu>();
+            gameObject.AddComponent<OperatorControls>().flow = this;
+            SaveSystem.Suspended = false;
+
             Grabbable.LostBelowY = tableHeight - 0.3f; // 작업대보다 30cm 아래로 떨어지면 손이 닿지 않는 곳 (SYS-01이 다시 정함)
         }
 
@@ -85,6 +109,7 @@ namespace Dokkaebi
             if (intro != null) intro.OnFinished += OnIntroFinished;
             if (bear != null) bear.Repaired += OnBearRepaired;
             if (returnShelf != null) returnShelf.Placed += OnReturned;
+            if (memoZone != null) memoZone.Placed += OnMemoPlaced;
         }
 
         void OnDisable()
@@ -92,6 +117,7 @@ namespace Dokkaebi
             if (intro != null) intro.OnFinished -= OnIntroFinished;
             if (bear != null) bear.Repaired -= OnBearRepaired;
             if (returnShelf != null) returnShelf.Placed -= OnReturned;
+            if (memoZone != null) memoZone.Placed -= OnMemoPlaced;
         }
 
         void Start()
@@ -100,6 +126,8 @@ namespace Dokkaebi
             if (bearSet != null) bearSet.SetActive(false);
             if (dokkaebi != null) dokkaebi.gameObject.SetActive(false);
             if (returnShelf != null) returnShelf.SetActive(false);
+            if (memoZone != null) memoZone.SetActive(false);
+            if (recordMemo != null) recordMemo.gameObject.SetActive(false);
             SetWrongPlaces(false);
             StartCoroutine(Boot());
         }
@@ -110,10 +138,24 @@ namespace Dokkaebi
         {
             State = s;
             Debug.Log($"[흐름] 상태 → {s}");
+            ApplyStateRules();
 
-            // 잡기: 도입부=도구만, S1·S4=도구·소품, S2·S5=모두, S3·S6·Boot=끔 (21-5)
+            // 처리 판정: S5에서만
+            bool process = s == NightState.S5_Process;
+            if (!process && returnShelf != null && !returnShelf.Done) returnShelf.SetActive(false);
+            SetWrongPlaces(process);
+
+            GameEvents.RaiseStateChanged(s);
+        }
+
+        // 지금 상태의 잡기·물리 규칙. 작업대 높이를 바꾼 뒤에도 다시 적용한다 (OPS-01)
+        void ApplyStateRules()
+        {
+            var s = State;
+
+            // 잡기: 도입부=도구만, S1·S4=도구·소품, S2·S5=모두, S3·S6·Boot=끔 (21-5). S5_Memo=도구·소품(메모 포함)
             bool tools = s == NightState.Intro || s == NightState.S1_Request || s == NightState.S2_Repair
-                         || s == NightState.S4_Ask || s == NightState.S5_Process || s == NightState.Done;
+                         || s == NightState.S4_Ask || s == NightState.S5_Process || s == NightState.S5_Memo || s == NightState.Done;
             bool items = s == NightState.S2_Repair || s == NightState.S5_Process || s == NightState.Done;
             bool parts = s == NightState.S2_Repair || s == NightState.S5_Process || s == NightState.Done;
             // 물리: S3·S6·Boot는 모두 그 자리에 고정
@@ -129,13 +171,6 @@ namespace Dokkaebi
                 g.SetAllowed(allow);
             });
             if (s == NightState.S2_Repair && bear != null) bear.ReapplyGrabRules();
-
-            // 처리 판정: S5에서만
-            bool process = s == NightState.S5_Process;
-            if (!process && returnShelf != null && !returnShelf.Done) returnShelf.SetActive(false);
-            SetWrongPlaces(process);
-
-            GameEvents.RaiseStateChanged(s);
         }
 
         void SetWrongPlaces(bool on)
@@ -172,20 +207,132 @@ namespace Dokkaebi
             if (fader != null) fader.Set(1f);
             if (lighting != null) lighting.SetDark();
 
+            // 타이틀: 이어하기 / 새로 시작 (SYS-02). 고른 직후 작업대 높이를 잰다 (기획서 12/21 3.5)
+            var loaded = SaveSystem.Load();
+            bool resume = false;
+            InTitle = true;
+            yield return title.Choose(loaded != null && !loaded.ended, transition != null ? transition.label : null,
+                                      fader != null ? fader.fadeMaterial : null, c => resume = c);
+            InTitle = false;
+
             if (calibrator != null)
             {
                 if (Application.isEditor && quickBootInEditor && !UnityEngine.XR.XRSettings.isDeviceActive) calibrator.measureTime = 0.6f;
                 yield return calibrator.Measure();
             }
 
+            if (resume)
+            {
+                save.Continue(loaded);
+                if (loaded.night >= 1) { yield return Resume(loaded); yield break; }
+                // 도입부에서 끊겼으면 도입부 처음부터
+            }
+            else save.NewGame();
+
             // EP0-01: 검은 화면에서 작업대 왼쪽 스탠드가 켜지며 수선소가 드러난다 (0~5초)
-            if (fader != null) StartCoroutine(fader.FadeTo(0f, 1.2f));
-            if (lighting != null) yield return lighting.LampOn();
-            else yield return new WaitForSeconds(1.2f);
+            yield return LightsUp();
             Debug.Log("[도입부] 스탠드 점등 끝 (EP0-01). 이때의 스탠드 색이 기억 연출 뒤 돌아올 기본색");
 
             SetState(NightState.Intro);
             intro.Begin();
+        }
+
+        IEnumerator LightsUp()
+        {
+            if (fader != null) StartCoroutine(fader.FadeTo(0f, 1.2f));
+            if (lighting != null) yield return lighting.LampOn();
+            else yield return new WaitForSeconds(1.2f);
+        }
+
+        // ================= 이어하기 (SAV-03, 기획서 12/21 3.5 '저장 시점과 이어하기') =================
+        //  수선 도중   → 마친 단계는 그대로 두고 하던 단계의 처음부터
+        //  기억 영상·처리 대기 중 → 기억 영상을 처음부터
+        //  물건을 처리한 뒤(메모·밤 전환 중) → 다음 밤의 시작부터
+        IEnumerator Resume(SaveData d)
+        {
+            Debug.Log($"[이어하기] {d.night}째 밤. {RepairRecord.Summary(bear.itemId)}");
+            bool handled = d.night >= 2 || !string.IsNullOrEmpty(RepairRecord.Processed(bear.itemId));
+            var order = RepairRecord.Order(bear.itemId);
+            var damaged = RepairRecord.DamagedSteps(bear.itemId);
+            bool started = order.Count > 0 || damaged.Count > 0;
+
+            SaveSystem.Suspended = true;
+            Sfx.Muted = true;
+            intro.RestoreFinished(!handled); // 첫째 밤에는 문이 열린 채, 다음 밤부터는 닫힌 채
+            yield return null;
+
+            if (handled)
+            {
+                if (transition != null) transition.ApplyFinished(bearData != null ? bearData.process : ProcessKind.Return, 1);
+                if (returnBox != null && transition != null && transition.returnRemnants != null) returnBox.gameObject.SetActive(false);
+                SaveSystem.Suspended = Sfx.Muted = false;
+                yield return LightsUp();
+                SecondNight();
+                yield break;
+            }
+            if (!started)
+            {
+                SaveSystem.Suspended = Sfx.Muted = false;
+                yield return LightsUp();
+                yield return FirstNight();
+                yield break;
+            }
+
+            Night = 1;
+            if (dialogue != null && bearData != null) dialogue.dokkaebiSound = bearData.dokkaebiVoice;
+            var b = bear.bear;
+            if (bearSet != null) bearSet.SetActive(true);
+            b.gameObject.SetActive(true);
+            if (bearSpawn != null) b.transform.SetPositionAndRotation(bearSpawn.position, bearSpawn.rotation);
+            Physics.SyncTransforms();
+            b.SetHome();
+            if (memorySound != null) memorySound.ResetLayers();
+            SetState(NightState.S2_Repair);
+            bear.Begin();
+            // 저장된 목록을 복사해 넘긴다 (되살리는 동안 기록이 바뀌어도 안전하게)
+            yield return bear.Restore(new System.Collections.Generic.List<int>(order), new System.Collections.Generic.List<int>(damaged));
+            SaveSystem.Suspended = Sfx.Muted = false;
+            yield return LightsUp();
+            if (bear.IsRepaired) yield return AfterRepair();
+        }
+
+        // ================= 타이틀로 (SAV-05·06) · 작업대 높이 (OPS-01) =================
+
+        // 저장된 상태로 타이틀로 돌아간다. 씬을 다시 불러와 모든 것을 처음 상태로 만든다
+        public void ReturnToTitle(string why, bool showLabel)
+        {
+            if (Leaving || InTitle) return;
+            Leaving = true;
+            Debug.Log($"[흐름] 타이틀로: {why}");
+            save.Save("타이틀로");
+            SaveSystem.Suspended = true; // 나가는 동안 생기는 이벤트로 저장이 바뀌지 않게
+            StartCoroutine(Leave(showLabel));
+        }
+
+        IEnumerator Leave(bool showLabel)
+        {
+            var label = transition != null ? transition.label : null;
+            var cam = Camera.main;
+            if (showLabel && label != null)
+            {
+                Vector3 fwd = cam != null ? cam.transform.forward : Vector3.forward;
+                label.text = "처음 화면으로";
+                label.transform.SetPositionAndRotation((cam != null ? cam.transform.position : Vector3.up * 1.4f) + fwd * transition.labelDistance,
+                                                       Quaternion.LookRotation(fwd, cam != null ? cam.transform.up : Vector3.up));
+                label.alpha = 1f;
+                label.gameObject.SetActive(true);
+                yield return new WaitForSeconds(1f);
+                label.gameObject.SetActive(false);
+            }
+            if (fader != null) yield return fader.FadeTo(1f, 0.6f);
+            GameEvents.ClearSubscribers();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+        }
+
+        public void NudgeTableHeight(float delta)
+        {
+            if (calibrator == null || State == NightState.Boot) return;
+            if (calibrator.Nudge(delta)) ApplyStateRules(); // 옮기는 동안 멈춘 물건을 지금 상태 규칙대로 되돌린다
         }
 
         // ================= 첫째 밤 =================
@@ -274,7 +421,7 @@ namespace Dokkaebi
             // S5 처리
             SetState(NightState.S5_Process);
             returnShelf.SetActive(true);
-            Debug.Log($"[흐름] 처리: {AntiqueData.ProcessName(data != null ? data.process : ProcessKind.Return)} — 반환 선반(뒤쪽)에 곰 인형 윤곽");
+            Debug.Log($"[흐름] 처리: {AntiqueData.ProcessName(data != null ? data.process : ProcessKind.Return)} — 오른쪽 반환 상자에 빛");
         }
 
         // 수선 장부 한 칸: 몇째 밤 · 물건 / 무엇을 고쳤는지(정상·손상 문장 틀, 24장) / 어떻게 처리했는지
@@ -292,6 +439,10 @@ namespace Dokkaebi
                 ? $"{data.nightLabel} · {data.displayName}\n{journal}\n{process}"
                 : $"{data.nightLabel} · {data.displayName}\n{journal}\n{trace}\n{process}";
         }
+
+        // 한글은 글자마다 줄이 바뀔 수 있어 낱말을 묶는다 (띄어쓰기에서만 줄바꿈)
+        static string KeepWords(string s) =>
+            System.Text.RegularExpressions.Regex.Replace(s, @"[^\s]+", "<nobr>$0</nobr>");
 
         // 손상된 단계의 보이는 결과를 모은다. "찢어진 배가 더 벌어짐 (손상 A)" → "찢어진 배가 더 벌어짐" (괄호 속 분류 이름은 장부에 쓰지 않는다)
         static string DamageTrace(AntiqueData data)
@@ -350,7 +501,33 @@ namespace Dokkaebi
             t.localScale = s0;
         }
 
-        void OnReturned(PlaceZone zone, Grabbable g) { StartCoroutine(EndNight(g)); }
+        void OnReturned(PlaceZone zone, Grabbable g)
+        {
+            processed = g;
+            StartCoroutine(UseMemo ? MemoAfterProcess() : EndNight(g));
+        }
+
+        // 상자가 닫히면 반환 기록 문구와 함께 매트 위에 수선 기록 메모가 나타난다 (기획서 12/21 2.1.2·2.4.5)
+        IEnumerator MemoAfterProcess()
+        {
+            if (returnBox != null)
+                for (float t = 0f; t < returnBox.moveTime + 1f && !returnBox.Closed; t += Time.deltaTime) yield return null;
+            var data = bearData;
+            if (dialogue != null && data != null && !string.IsNullOrEmpty(data.closingLine)) dialogue.Say(data.closingLine);
+            if (recordMemoText != null) recordMemoText.text = KeepWords(LedgerEntry(data));
+            recordMemo.gameObject.SetActive(true);
+            recordMemo.SetHome(); // 떨어뜨리면 매트 위로 돌아온다
+            SetState(NightState.S5_Memo);
+            recordMemo.ApplyGate();
+            memoZone.SetActive(true);
+            Debug.Log("[흐름] 매트 위에 수선 기록 메모 → 작업대 오른쪽 위에 놓으면 다음 밤");
+        }
+
+        void OnMemoPlaced(PlaceZone zone, Grabbable g)
+        {
+            Sfx.Play(SfxKey.MemoPlace, g.transform.position);
+            StartCoroutine(EndNight(processed));
+        }
 
         IEnumerator EndNight(Grabbable returned)
         {
@@ -359,10 +536,14 @@ namespace Dokkaebi
             var data = bearData;
 
             // 마무리 (교수님 피드백 11/24): 정해진 자리에 놓인 모습 → 마무리 대사 → 수선 장부 기록을 확인한 뒤 밤 전환
-            yield return new WaitForSeconds(closingPause);
-            if (dialogue != null && data != null && !string.IsNullOrEmpty(data.closingLine))
-                yield return dialogue.SayAndWait(data.closingLine);
-            if (ledger != null) yield return WriteLedger(LedgerEntry(data));
+            // 12/21 기획서부터는 메모를 옮기는 행동이 이 역할을 하므로, 메모가 있으면 바로 밤 전환으로 간다
+            if (!UseMemo)
+            {
+                yield return new WaitForSeconds(closingPause);
+                if (dialogue != null && data != null && !string.IsNullOrEmpty(data.closingLine))
+                    yield return dialogue.SayAndWait(data.closingLine);
+                if (ledger != null) yield return WriteLedger(LedgerEntry(data));
+            }
             string next = "둘째 밤";
             if (transition != null)
             {
@@ -370,16 +551,23 @@ namespace Dokkaebi
                 {
                     // 반환한 곰 인형은 주인에게 돌아갔으므로 암전 때 사라진다 (D172)
                     if (returned != null) returned.gameObject.SetActive(false);
+                    // 반환 상자가 있던 자리에는 감사 편지가 놓인다 (기획서 12/21 2.1.2, NightTransition.returnRemnants)
+                    if (returnBox != null && transition.returnRemnants != null) returnBox.gameObject.SetActive(false);
                     // 도입부에서 연 출입문은 암전 때 닫아 둔다 (다음 밤 손님, 7주차 P0)
                     if (intro != null) intro.CloseDoor();
                 }), transition.TotalLength, "밤 전환");
             }
 
-            // 둘째 밤 S1 자리: 출입문 종까지. 거울 구간은 1월 (7장)
+            SecondNight();
+        }
+
+        // 둘째 밤 S1 자리: 출입문 종까지. 카메라 구간은 계획 2(1/5~)
+        void SecondNight()
+        {
             Night = 2;
-            GameEvents.RaiseNightStarted(Night, next);
+            GameEvents.RaiseNightStarted(Night, "둘째 밤");
             Sfx.Play(SfxKey.DoorBell, doorBell != null ? doorBell.position : Vector3.forward);
-            Debug.Log("[흐름] 둘째 밤 S1 자리 (출입문 종). 거울 구간은 1월에 조립 → 알파 흐름 끝");
+            Debug.Log("[흐름] 둘째 밤 S1 자리 (출입문 종). 카메라 구간은 아직 없음 → 여기까지");
             SetState(NightState.Done);
         }
 
@@ -395,7 +583,10 @@ namespace Dokkaebi
                     bear.DebugCompleteCurrent();
                     break;
                 case NightState.S5_Process:
-                    returnShelf.Place(bear.bear);
+                    if (!returnShelf.Done) returnShelf.Place(bear.bear);
+                    break;
+                case NightState.S5_Memo:
+                    if (!memoZone.Done) memoZone.Place(recordMemo);
                     break;
                 default:
                     Debug.Log($"[확인용] {State}에서는 기다리면 다음으로 넘어감");

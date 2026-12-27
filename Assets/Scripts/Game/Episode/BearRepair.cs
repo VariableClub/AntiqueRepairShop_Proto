@@ -61,6 +61,14 @@ namespace Dokkaebi
         [Range(0f, 1f)] public float hintGlowAlpha = 0.25f;
         public float hintGlowTime = 1.2f;
 
+        [Header("귀에 댄 횟수 (일지용, 기획서 12/21 3.4)")]
+        [Tooltip("머리 가운데에서 귀까지 (m)")]
+        public float earOffset = 0.08f;
+        [Tooltip("쥔 인형의 가운데가 귀에서 이 거리(m) 안이면 1회. earLeave보다 멀어졌다가 다시 대면 1회 더 (Quest에서 조정)")]
+        public float earNear = 0.2f;
+        public float earLeave = 0.3f;
+        bool atEar;
+
         float lastRattle = -999f, hintGlowUntil = -1f;
         Transform hintGlowAt;
 
@@ -97,6 +105,20 @@ namespace Dokkaebi
             }
         }
         public bool IsRepaired => started && done.Count >= 5;
+
+        // 힌트가 안내할 한 곳 (기획서 12/21 2.4.2): 정해진 순서에서 아직 끝내지 않은, 지금 할 수 있는 단계.
+        //  순서는 기획서 예시를 따라 살피기 → 꺼내기 → 눈 단추 → 솜 → 바느질. 솜을 먼저 넣어도 눈을 달지 않았으면 눈 단추를 안내한다.
+        //  CurrentStep과 달리 손에 든 부품으로 바뀌지 않는다 (물건을 집기만 해서 힌트 시간이 처음으로 돌아가지 않게)
+        static readonly int[] GuideOrder = { 1, 2, 4, 3, 5 };
+        public int GuideStep
+        {
+            get
+            {
+                if (!started) return 0;
+                foreach (int s in GuideOrder) if (IsAvailable(s)) return s;
+                return 6;
+            }
+        }
 
         // 손에 든 부품이 속한 가능한 단계 (솜 3, 꺼낸 단추 4, 바늘 5). 없으면 0
         int HeldStep()
@@ -158,8 +180,22 @@ namespace Dokkaebi
             return null;
         }
 
+        // 인형을 귀에 대면 1회. 댄 채로 두면 한 번만 센다
+        void WatchEar()
+        {
+            if (!started || bear == null || !bear.IsHeld) { atEar = false; return; }
+            var cam = Camera.main;
+            if (cam == null) return;
+            Vector3 c = bear.Body != null ? bear.Body.worldCenterOfMass : bear.transform.position;
+            Vector3 side = cam.transform.right * earOffset;
+            float d = Mathf.Min(Vector3.Distance(c, cam.transform.position + side), Vector3.Distance(c, cam.transform.position - side));
+            if (!atEar && d <= earNear) { atEar = true; RepairRecord.AddEar(itemId); }
+            else if (atEar && d > earLeave) atEar = false;
+        }
+
         void Update()
         {
+            WatchEar();
             if (spotGlow == null) return;
             Transform at = null;
             float alpha = 0f, grow = 1f;
@@ -348,8 +384,52 @@ namespace Dokkaebi
             if (done.Count >= 5)
             {
                 Debug.Log($"[수선] {itemId}: 수선 완료 → {RepairRecord.Summary(itemId)}");
-                Repaired?.Invoke();
+                if (!restoring) Repaired?.Invoke();
             }
+        }
+
+        // ---- 저장 불러오기 (SAV-03) ----
+        //  마친 단계를 마친 순서대로 다시 완료해 모습·부품·기억 소리를 다시 세운다. 하던 단계는 처음부터 한다.
+        //  GameFlow가 검은 화면에서, 효과음과 저장을 끈 채 부른다. 다섯 단계를 다 마쳤어도 Repaired는 보내지 않는다 (GameFlow가 기억 장면으로 이어 간다)
+        bool restoring;
+
+        public IEnumerator Restore(System.Collections.Generic.IReadOnlyList<int> order, System.Collections.Generic.IReadOnlyList<int> damagedSteps)
+        {
+            restoring = true;
+            yield return null; // 막 켜진 부품들의 Start가 끝나기를 기다린다
+            foreach (int step in damagedSteps) GameEvents.RaiseForceDamaged(itemId, step, "불러오기"); // 손상 모양만 되살린다 (기록은 RepairRecord가 이미 가지고 있다)
+            foreach (int step in order)
+            {
+                if (!IsAvailable(step)) continue;
+                switch (step)
+                {
+                    case 1: Complete(1); break;
+                    case 2:
+                        buttonPull.Extract();
+                        notePull.Extract();
+                        PutBeside(buttonPull, 0.18f, Quaternion.identity);
+                        PutBeside(notePull, -0.18f, Quaternion.Euler(90f, 0f, 0f)); // 접힌 면이 위로 오게 눕힌다
+                        break;
+                    case 3: StartCoroutine(DebugInsertAll()); break;
+                    case 4: eye.Fit(buttonPull.GetComponent<Grabbable>()); break;
+                    case 5: stitch.DebugPassAll(); break;
+                }
+                for (float t = 0f; t < 3f && !IsDone(step); t += Time.deltaTime) yield return null;
+                if (!IsDone(step)) { Debug.LogWarning($"[불러오기] {itemId}: {step}단계를 되살리지 못함 → 이 단계부터 다시"); break; }
+            }
+            restoring = false;
+            Debug.Log($"[불러오기] {itemId}: 마친 단계 [{string.Join("→", order)}], 손상 [{string.Join(", ", damagedSteps)}]");
+        }
+
+        // 꺼낸 단추·쪽지를 인형 옆 매트 위에 둔다
+        void PutBeside(PullOutJudge p, float side, Quaternion rot)
+        {
+            var g = p.GetComponent<Grabbable>();
+            if (g == null || g.Locked) return;
+            g.StopMotion();
+            g.transform.SetPositionAndRotation(bear.transform.position + new Vector3(side, -0.05f, 0.1f), rot);
+            Physics.SyncTransforms();
+            g.SetHome();
         }
 
         // ---- 에디터 확인용 (헤드셋 없이 흐름 확인) ----

@@ -22,6 +22,10 @@ namespace Dokkaebi
 
         [Tooltip("잘못된 자리에 놓았을 때 윤곽이 깜박이는 시간 (초)")]
         public float flashTime = 0.6f;
+        [Tooltip("처리 완료 이벤트를 보낼지. 수선 기록 메모 자리처럼 골동품 처리가 아니면 끈다")]
+        public bool raiseProcessEvent = true;
+        [Tooltip("놓인 물건을 seat 방향에 맞출지 (끄면 물건이 보던 수평 방향 그대로)")]
+        public bool useSeatRotation;
 
         [Header("빛 윤곽 진하기 (UI-05, 시작값)")]
         [Tooltip("물건이 이 거리(m)보다 멀면 가장 희미하게")]
@@ -33,17 +37,20 @@ namespace Dokkaebi
 
         Renderer[] outlineRenderers;
         MaterialPropertyBlock block;
+        Vector3 outlineScale = Vector3.one;
         Color outlineBase = new Color(1f, 0.92f, 0.6f, 0.35f);
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         public bool Done { get; private set; }
         public event Action<PlaceZone, Grabbable> Placed;
+        public event Action Flashed; // 잘못 놓아 자리가 깜박일 때 (처리 상자 빛도 함께 깜박인다)
 
         public int Priority => 30;
 
         void Awake()
         {
             if (outline == null) return;
+            outlineScale = outline.transform.localScale;
             outlineRenderers = outline.GetComponentsInChildren<Renderer>(true);
             block = new MaterialPropertyBlock();
             foreach (var r in outlineRenderers)
@@ -83,7 +90,9 @@ namespace Dokkaebi
         // PRC-04: 정답 자리 윤곽이 한 번 깜박인다 (꺼졌다 켜짐)
         public void FlashOutline()
         {
-            if (outline == null || !active) return;
+            if (!active) return;
+            Flashed?.Invoke();
+            if (outline == null) return;
             StopAllCoroutines();
             StartCoroutine(Flash());
         }
@@ -91,7 +100,7 @@ namespace Dokkaebi
         System.Collections.IEnumerator Flash()
         {
             var r = outline.GetComponent<Renderer>();
-            Vector3 baseScale = outline.transform.localScale;
+            Vector3 baseScale = outlineScale; // 깜박이는 도중 다시 불려도 커진 채 남지 않게
             for (float t = 0f; t < flashTime; t += Time.deltaTime)
             {
                 float k = Mathf.Sin(t / flashTime * Mathf.PI); // 0 → 1 → 0 한 번
@@ -121,11 +130,11 @@ namespace Dokkaebi
             Vector3 fwd = Vector3.ProjectOnPlane(g.transform.forward, Vector3.up);
             if (fwd.sqrMagnitude < 1e-4f) fwd = transform.forward;
             var s = seat != null ? seat : transform;
-            g.Lock(transform, s.position, Quaternion.LookRotation(fwd, Vector3.up));
+            g.Lock(transform, s.position, useSeatRotation ? s.rotation : Quaternion.LookRotation(fwd, Vector3.up));
             if (outline != null) outline.SetActive(false);
             Haptics.Play(g.LastHand, Haptics.Place);
             Debug.Log($"[처리] {itemId}: {processKind} 완료");
-            GameEvents.RaiseProcessCompleted(itemId, processKind);
+            if (raiseProcessEvent) GameEvents.RaiseProcessCompleted(itemId, processKind);
             Placed?.Invoke(this, g);
         }
     }

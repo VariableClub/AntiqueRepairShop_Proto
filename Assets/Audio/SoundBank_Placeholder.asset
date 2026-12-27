@@ -123,3 +123,28 @@ MonoBehaviour:
     volume: 0.9
     pitchJitter: 0.05
     spatial: 1
+  - key: 22
+    clip: {fileID: 8300000, guid: 89513e3c225b41c78e21f7d6315da878, type: 3}
+    volume: 0.7
+    pitchJitter: 0.05
+    spatial: 1
+  - key: 23
+    clip: {fileID: 8300000, guid: ce96055f61a04468aba570aa128d411f, type: 3}
+    volume: 0.8
+    pitchJitter: 0.02
+    spatial: 1
+  - key: 24
+    clip: {fileID: 8300000, guid: 89513e3c225b41c78e21f7d6315da878, type: 3}
+    volume: 0.4
+    pitchJitter: 0.1
+    spatial: 1
+  - key: 25
+    clip: {fileID: 8300000, guid: db35b4a495a64874ad46718ed92c71a9, type: 3}
+    volume: 0.6
+    pitchJitter: 0.02
+    spatial: 1
+  - key: 26
+    clip: {fileID: 8300000, guid: 0a3df123fcb64aef97dcd3872b325d1e, type: 3}
+    volume: 0.5
+    pitchJitter: 0.02
+    spatial: 1

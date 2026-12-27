@@ -22,7 +22,7 @@ namespace Dokkaebi.EditorTools
     //    임시음·자리표시 영상·콘티는 Placeholder 폴더. 신주연 임시 영상·소리가 오면 골동품 데이터 칸만 바꾼다
     //  - 4주차 시작(11/17): 곰 인형(수선 전·후)·단추·쪽지·솜·드라이버는 신주연 모델, 기억 영상은 EP01_Memory_Temp.mp4.
     //    모델이 없으면(LFS 미수신 등) 같은 크기·자리의 회색 박스 도형으로 만든다
-    public static class GrayboxSceneBuilder
+    public static partial class GrayboxSceneBuilder
     {
         const float H = 0.90f;
         const string ScenePath = "Assets/Scenes/Game_Logic.unity";
@@ -265,6 +265,11 @@ namespace Dokkaebi.EditorTools
             var keys = systems.AddComponent<DebugKeys>();
             keys.flow = flow;
             keys.hints = hints;
+
+            // 12/21 제출 기획서 배치·처리 상자·메모·힌트 파티클 (GrayboxSceneBuilder.Gdd1221.cs)
+            var gddLog = new System.Text.StringBuilder("[12/21 기획서]");
+            ApplyGdd1221(flow, env, heightRoot, gddLog);
+            Debug.Log(gddLog.ToString());
 
             // 높이를 따라 움직이는 것들은 정적 배치(Static Batching)에서 빼야 움직인다
             SetNonStatic(heightRoot);
@@ -2076,7 +2081,7 @@ namespace Dokkaebi.EditorTools
         static SoundBank EnsureSoundBank()
         {
             var bank = AssetDatabase.LoadAssetAtPath<SoundBank>(BankPath);
-            if (bank != null) { AddRattle(bank); AddInsert(bank); AddCalendarMark(bank); AddToolPlace(bank); return bank; }
+            if (bank != null) { AddRattle(bank); AddInsert(bank); AddCalendarMark(bank); AddToolPlace(bank); AddGdd1221Sounds(bank); return bank; }
             bank = ScriptableObject.CreateInstance<SoundBank>();
             void Add(SfxKey k, string file, float vol = 0.8f, float spatial = 1f, float jitter = 0.03f)
             {
@@ -2102,7 +2107,7 @@ namespace Dokkaebi.EditorTools
             Add(SfxKey.LatencyClick, "SFX_LatencyClick.wav", 0.9f, 0f, 0f); // 지연만 보려고 머리에서 들리게(2D)
             AddRattle(bank);
             AddInsert(bank);
-            AddCalendarMark(bank); AddToolPlace(bank);
+            AddCalendarMark(bank); AddToolPlace(bank); AddGdd1221Sounds(bank);
             AssetDatabase.CreateAsset(bank, BankPath);
             return bank;
         }
@@ -2125,9 +2130,8 @@ namespace Dokkaebi.EditorTools
             d.nightLabel = "첫째 밤";
             d.dokkaebiFeature = "단추 눈";
             d.requestLine = "D01";
-            // 도깨비 고유음(NPC-04)은 비워 둔다. 자리표시 파일(Dokkaebi_Bear_Voice_Placeholder.wav)이 잡음이라 대사마다 지지직거림 (11/24 실행 확인).
-            // 고유음 파일이 정해지면 Antique_01_Bear.asset의 Dokkaebi Voice 칸에 직접 넣는다
-            d.dokkaebiVoice = null;
+            // 도깨비 고유음(NPC-04): 11/24에 잡음이라 비웠으나 12/9에 같은 파일을 천 스치는 소리(CC0)로 바꿨으므로 다시 연결한다 (Docs/사운드_출처.md)
+            d.dokkaebiVoice = Load<AudioClip>($"{AudioDir}/Dokkaebi_Bear_Voice_Placeholder.wav");
             d.steps = new[]
             {
                 new RepairStepData { name = "살피기", action = RepairAction.Inspect, doneCondition = "흔들기 2회 (15m/s²)", discovery = true, hintLine = "H01", force = ForceKind.None },
@@ -2140,7 +2144,7 @@ namespace Dokkaebi.EditorTools
                 new RepairStepData { name = "맞추기", action = RepairAction.Fit, doneCondition = "단추를 눈 자리에 (1.5cm, ±20°)", hintLine = "H04", force = ForceKind.Push,
                     damageShape = "단추에 금 (손상 B)", damageSound = SfxKey.Crack,
                     mask = new DamageMask { enabled = true, uv = new Rect(0.43f, 0.36f, 0.25f, 0.56f), start = 12f, end = 17f, strength = 1f, note = "⑤ 할머니가 아이를 안아 올리는 순간 (완성본 11/30 측정, 12.5초부터 들어 올림)" } },
-                new RepairStepData { name = "맞추기 (순서)", action = RepairAction.Fit, doneCondition = StitchDoneCondition, hintLine = "H02", force = ForceKind.None },
+                new RepairStepData { name = "맞추기 (순서)", action = RepairAction.Fit, doneCondition = StitchDoneCondition, hintLine = "", force = ForceKind.None },
             };
             d.memoryLayers = new AudioClip[5];
             for (int i = 0; i < 5; i++) d.memoryLayers[i] = Load<AudioClip>($"{AudioDir}/Memory_Bear_Layer{i + 1}_Placeholder.wav");
@@ -2470,10 +2474,10 @@ namespace Dokkaebi.EditorTools
         //  - 대본 v1.2 MVP 대상 8개 ID 중 PRO_NOTE_001(할머니 메모)·BEAR_NOTE_001(쪽지)은 손글씨 텍스처(UI-04)라 N01만 기록용으로 둔다
         static readonly (string id, Speaker sp, string text, string next)[] ScriptV12 =
         {
-            ("D01", Speaker.Dokkaebi, "버려진 지 꽤 됐는데도…/나는 아직 누굴 기다리고 있는 것 같아.", "BEAR_001. 도깨비 등장 끝 → 대사 끝 → 곰 인형으로 변신"),
+            ("D01", Speaker.Dokkaebi, "버려진 지 오래야./그런데 이상하게… 기다리는 마음만은 낡질 않더라.", "BEAR_001. 도깨비 등장 끝 → 대사 끝 → 곰 인형으로 변신. 12/21 기획서 2.1.2 문장"),
             ("H01", Speaker.Dokkaebi, "배 속에서 뭔가 달그락거려…", "BEAR_HINT_001. 1단계(살피기) 힌트 2단계 (HNT-03)"),
             ("N01", Speaker.System, "오늘도 데리러 갈게.", "BEAR_NOTE_001. 쪽지 손글씨 (대사창 없음, Note_N01.png)"),
-            ("H02", Speaker.Dokkaebi, "한 땀씩… 차례대로.", "BEAR_HINT_002. 5단계(봉합) 힌트 2단계 (HNT-03)"),
+            ("H02", Speaker.Dokkaebi, "한 땀씩… 차례대로.", "BEAR_HINT_002. 쓰지 않음: 바느질 순서가 자유로워져 새 문장을 쓰기로 함 (12/21 기획서 2.4.2)"),
             ("P01", Speaker.Protagonist, "이상하네…/모르는 아이의 기억인데, 자꾸 마음이 쓰여.", "PLAYER_001. 기억 끝·조명 복귀 → 도깨비 재등장. 12/2 수정안(남의 기억임을 분명히, 이전: 처음 보는 기억인데, 어딘가 익숙해): 대본 확정 필요"),
             // BEAR_002는 순번 2("고마워.")와 3 사이에 인사(Bow)가 있어 두 줄로 나눈다 (NPC-03, 6주차). 대본 ID는 하나
             ("D02", Speaker.Dokkaebi, "……기다리던 건 그 아이였구나./고마워.", "BEAR_002 순번 1~2. 도깨비 재등장 → 대사 끝 → 인사(Bow)"),
