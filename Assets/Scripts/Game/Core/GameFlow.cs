@@ -561,13 +561,13 @@ namespace Dokkaebi
             SecondNight();
         }
 
-        // 둘째 밤 S1 자리: 출입문 종까지. 카메라 구간은 계획 2(1/5~)
+        // 둘째 밤 S1 자리: 출입문 종까지. 여기서 Done이 되면 SecondNightCamera가 카메라 프로토타입을 켠다 (정식 흐름은 계획 2)
         void SecondNight()
         {
             Night = 2;
             GameEvents.RaiseNightStarted(Night, "둘째 밤");
             Sfx.Play(SfxKey.DoorBell, doorBell != null ? doorBell.position : Vector3.forward);
-            Debug.Log("[흐름] 둘째 밤 S1 자리 (출입문 종). 카메라 구간은 아직 없음 → 여기까지");
+            Debug.Log("[흐름] 둘째 밤 S1 자리 (출입문 종). 카메라 프로토타입이 씬에 있으면 이어서 켜짐");
             SetState(NightState.Done);
         }
 
